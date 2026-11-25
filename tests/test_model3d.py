@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "skills/asynx-image/scripts")
 import test_cli_e2e as image_e2e
 from asxlib import cli, models3d, state, uploads
 from asxlib.errors import AsxError
-from mock_asynx_server import FBX, GLB, MODEL_3D, MODEL_ZIP, MODELS_3D, PNG
+from mock_asynx_server import FBX, GLB, MODEL_3D, MODEL_ZIP, MODELS_3D, PNG, SPLAT, _model3d
 from test_audit_regressions import FakeClient
 
 GLB_OUTPUT = {"formats": ["glb"]}
@@ -205,6 +205,143 @@ class ModelFollowUpBodyTests(unittest.TestCase):
         self.assertEqual(self.client.submitted, [])
 
 
+class ModelOperationBodyTests(unittest.TestCase):
+    """The Tripo-backed operations: what goes out, and what is refused before any charge."""
+
+    finished = ModelFollowUpBodyTests.finished
+    sent = ModelFollowUpBodyTests.sent
+
+    def setUp(self):
+        ModelFollowUpBodyTests.setUp(self)
+        self.client.catalog = [
+            *MODELS_3D, _model3d("tripo-texture", "model.texture"),
+            _model3d("tripo-retopology", "model.retopology"), _model3d("tripo-uv", "model.uv"),
+            _model3d("tripo-segment", "model.segment"), _model3d("tripo-complete", "model.complete"),
+        ]
+
+    def test_generate_options_and_multiview_mode_map_to_public_fields_only(self):
+        sent = self.sent(
+            "generate", "--prompt", "茶壶", "--texture-quality", "extreme", "--geometry-quality", "detailed",
+            "--quad", "--low-poly",
+        )["input"]
+        self.assertEqual((sent["texture"], sent["geometry"]), (
+            {"quality": "extreme"}, {"quality": "detailed", "topology": "quad", "low_poly": True},
+        ))
+        parts = self.sent("generate", "--prompt", "茶壶", "--parts", "--no-texture")["input"]
+        self.assertEqual((parts["texture"], parts["geometry"]), ({"enabled": False}, {"parts": True}))
+        front, back = "https://example.test/front.png", "https://example.test/back.png"
+        views = self.sent("generate", "--front", front, "--back", back)["input"]
+        self.assertEqual(views, {"mode": "multiview", "views": {"front": front, "back": back}, "output": GLB_OUTPUT})
+        self.finished("views", "model.multiview")
+        self.assertEqual(
+            self.sent("generate", "--source", "local_views")["input"],
+            {"mode": "multiview", "source": {"task_id": "task_views"}, "output": GLB_OUTPUT},
+        )
+
+    def test_follow_up_operations_send_their_contract_fields(self):
+        self.finished("generate", "model.generate")
+        self.finished("segment", "model.segment")
+        self.finished("views", "model.multiview")
+        generated = {"task_id": "task_generate"}
+        self.assertEqual(self.sent(
+            "texture", "--source", "local_generate", "--prompt", "青铜质感", "--texture-quality", "detailed",
+            "--part", "lid",
+        ), {"task_type": "model.texture", "model": "tripo-texture", "input": {
+            "source": generated, "texture": {"prompt": "青铜质感", "quality": "detailed"},
+            "part_names": ["lid"], "output": GLB_OUTPUT,
+        }})
+        self.assertEqual(self.sent("retopology", "--source", "local_generate", "--max-faces", "8000", "--quad")["input"], {
+            "source": generated, "geometry": {"max_faces": 8000, "topology": "quad"}, "output": GLB_OUTPUT,
+        })
+        self.assertEqual(self.sent("uv", "--source", "local_generate")["input"], {"source": generated, "output": GLB_OUTPUT})
+        self.assertEqual(self.sent("segment", "--source", "local_generate", "--granularity", "detailed")["input"], {
+            "source": generated, "granularity": "detailed", "output": GLB_OUTPUT,
+        })
+        # The service's own default is an AI completion: the client sends no guess either way.
+        self.assertEqual(self.sent("complete", "--source", "local_segment")["input"], {
+            "source": {"task_id": "task_segment"}, "output": GLB_OUTPUT,
+        })
+        self.assertEqual(
+            self.sent("multiview-edit", "--source", "local_views", "--edit", "front=戴上帽子", "--edit", "back=加背包"),
+            {"task_type": "model.multiview_edit", "model": "tripo-multiview-edit", "input": {
+                "source": {"task_id": "task_views"},
+                "edits": [{"view": "front", "prompt": "戴上帽子"}, {"view": "back", "prompt": "加背包"}],
+            }},
+        )
+        image = "https://example.test/cat.png"
+        self.assertEqual(self.sent("multiview", "--image", image)["input"], {"image": image})
+        self.assertEqual(self.sent("splat", "--image", image, "--seed", "4")["input"], {"image": image, "seed": 4})
+        converted = self.sent(
+            "convert", "--source", "local_generate", "--format", "fbx", "--quad", "--force-symmetry",
+            "--texture-size", "2048", "--texture-format", "png", "--scale-factor", "0.5",
+        )["input"]
+        self.assertEqual(converted["options"], {
+            "quad": True, "force_symmetry": True, "texture_size": 2048, "texture_format": "png", "scale_factor": 0.5,
+        })
+        # A plain conversion stays plain: an empty options object would be charged as advanced.
+        self.assertNotIn("options", self.sent("convert", "--source", "local_generate", "--format", "fbx")["input"])
+
+    def test_requests_that_would_be_paid_twice_or_refused_are_stopped_before_any_charge(self):
+        self.finished("generate", "model.generate")
+        self.finished("views", "model.multiview")
+        self.finished("edited", "model.multiview_edit")
+        local = self.root / "robot.glb"
+        local.write_bytes(GLB)
+        for flags, code in (
+            # Two edits of one view are paid twice and one is lost.
+            (["multiview-edit", "--source", "local_views", "--edit", "front=a", "--edit", "front=b"], "invalid_view_edit"),
+            (["multiview-edit", "--source", "local_views", "--edit", "top=a"], "invalid_view_edit"),
+            # Tripo edits only the original views; an edit of an edit is refused upstream.
+            (["multiview-edit", "--source", "local_edited", "--edit", "front=a"], "model_source_incompatible"),
+            # Parts and views exist only in the service's own task: a file cannot stand in.
+            (["complete", "--file", str(local)], "model_source_requires_task"),
+            (["multiview-edit", "--file", str(local), "--edit", "front=a"], "model_source_requires_task"),
+            # The generate task would be refused, or a priced option sent where it has no effect.
+            (["generate", "--prompt", "茶壶", "--parts"], "conflicting_model_inputs"),
+            (["generate", "--prompt", "茶壶", "--no-texture", "--texture-quality", "detailed"], "conflicting_model_inputs"),
+            (["generate", "--front", "https://example.test/f.png"], "missing_model_input"),
+            (["generate", "--front", "https://example.test/f.png", "--left", "https://example.test/l.png",
+              "--prompt", "茶壶"], "conflicting_model_inputs"),
+            (["generate", "--source", "local_generate"], "model_source_incompatible"),
+            (["convert", "--source", "local_generate", "--format", "fbx", "--force-symmetry"], "conflicting_model_inputs"),
+            (["texture", "--source", "local_generate", "--style-image", "https://example.test/s.png"], "conflicting_model_inputs"),
+        ):
+            with self.subTest(flags=flags), self.assertRaises(AsxError) as caught:
+                self.sent(*flags)
+            self.assertEqual(caught.exception.code, code)
+        self.assertEqual((self.client.uploaded, self.client.submitted), ([], []))
+
+    def test_quote_names_each_surcharge_and_the_units_it_is_multiplied_by(self):
+        # Without the breakdown a person cannot tell which option makes a quote dear, or drop it.
+        pricing = {"mode": "per_request", "amount": "0.30", "currency": "USD",
+                   "surcharges": {"texture_hd": "0.10", "quad": "0.05"}}
+        self.client.catalog = [{**MODEL_3D, "pricing": pricing}]
+        self.client.quote = lambda body: ({"model": "tripo-h3.1", "charge_amount": "0.45", "pricing": pricing}, "quote")
+        args = cli.parser().parse_args(
+            ["model", "generate", "--prompt", "茶壶", "--texture-quality", "detailed", "--quad", "--quote"]
+        )
+        with patch.object(cli, "_client", return_value=self.client):
+            quoted, _code = cli.execute(args)
+        self.assertEqual(quoted["quote"]["amount_per_task"], "0.45")
+        self.assertEqual(quoted["quote"]["surcharges"], {"quad": "0.05", "texture_hd": "0.10"})
+        self.assertEqual(quoted["quote"]["base_amount"], "0.30")
+        self.assertEqual(self.client.submitted, [])
+
+    def test_an_unpriced_option_says_how_to_proceed_without_a_retry_of_the_same_request(self):
+        def refuse(body, key):
+            raise AsxError(
+                "所选模型没有为请求中的某个选项定价。", code="model_option_not_priced", http_status=422,
+                details={"option": "geometry_detailed"}, task_created=False, next_step="change_request",
+            )
+        self.client.submit = refuse
+        with self.assertRaises(AsxError) as caught:
+            self.sent("generate", "--prompt", "茶壶", "--geometry-quality", "detailed")
+        error = caught.exception.payload()["error"]
+        self.assertEqual((error["task_created"], error["next_step"]), (False, "change_request"))
+        self.assertIn("--geometry-quality detailed", error["message"])
+        self.assertEqual(error["details"]["next_action_args"], ["models", "--modality", "model"])
+
+
 class ModelCLITests(unittest.TestCase):
     setUp = image_e2e.CLIE2ETestCase.setUp
     tearDown = image_e2e.CLIE2ETestCase.tearDown
@@ -272,6 +409,34 @@ class ModelCLITests(unittest.TestCase):
                 self.assertEqual(list(output_dir.glob("*")), [])
                 self.assertEqual(failed["next_action_args"], ["wait", submitted["local_id"]])
         self.assertEqual(self.submissions(), 2)
+
+    def test_four_views_are_saved_as_images_named_by_view_and_a_splat_as_its_own_file(self):
+        # A view set saved as models, or a splat refused for lacking a signature, loses a paid result.
+        image = "https://example.test/cat.png"
+        views = self.run_cli("model", "multiview", "--image", image, "--output-dir", str(self.temp_path / "views"))
+        self.assertTrue(views["ok"])
+        self.assertEqual(
+            sorted(Path(path).name.rsplit("-", 1)[1] for path in views["files"]),
+            ["back.png", "front.png", "left.png", "right.png"],
+        )
+        self.assertEqual(len(views["images"]), 4)
+        self.assertEqual(views["models"], [])
+        edited = self.run_cli(
+            "model", "multiview-edit", "--source", views["local_id"], "--edit", "front=戴上帽子",
+            "--output-dir", str(self.temp_path / "edited"),
+        )
+        self.assertEqual(len(edited["files"]), 4)
+        sent = self.run_cli("history", "--limit", "1")["tasks"][0]["input"]
+        self.assertEqual(sent["source"], {"task_id": views["task_id"]})
+
+        splat = self.run_cli("model", "splat", "--image", image, "--output-dir", str(self.temp_path / "splat"))
+        self.assertTrue(splat["ok"])
+        (path,) = (Path(value) for value in splat["files"])
+        self.assertEqual((path.suffix, path.read_bytes()), (".splat", SPLAT))
+        self.assertEqual(splat["models"][0]["format"], "splat")
+        again = self.run_cli("wait", splat["local_id"])
+        self.assertEqual(again["timings"]["asset_downloads"][0]["source"], "local_cache")
+        self.assertEqual(self.submissions(), 3)
 
     def finished_model(self, prompt):
         """A generated model this machine knows as succeeded, to serve as a follow-up's source."""

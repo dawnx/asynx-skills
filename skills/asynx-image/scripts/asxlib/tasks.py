@@ -38,12 +38,21 @@ from .media_results import (
     model_content_type,
 )
 from .models3d import (
+    MODEL_IMAGE_TASK_TYPES,
     MODEL_OPERATION_NAMES,
     MODEL_SOURCE_TASK_TYPES,
+    MODEL_TASK_TYPE,
+    MULTIVIEW_SOURCE_TASK_TYPES,
     RIG_CHECK_TASK_TYPE,
+    VIEW_NAMES,
+    VIEW_TASK_TYPES,
     body_from_model_args,
     body_from_model_followup_args,
+    body_from_model_image_args,
+    explain_unpriced_option,
     model_file_source,
+    priced_options,
+    request_units,
     rig_check_answer,
 )
 from .output import log
@@ -264,13 +273,14 @@ def _model_source_task_id(identifier: str, task_type: str) -> str:
             raise AsxError(f"本机未找到任务 {identifier}，请检查任务 ID，或通过 task list 查看现有任务。", code="task_not_found")
         return identifier
     operation = MODEL_OPERATION_NAMES[task_type]
-    accepted = MODEL_SOURCE_TASK_TYPES[task_type]
+    # Only multiview generation names a source task for model.generate.
+    accepted = MULTIVIEW_SOURCE_TASK_TYPES if task_type == MODEL_TASK_TYPE else MODEL_SOURCE_TASK_TYPES[task_type]
     request = row.get("request")
     source_type = request.get("task_type") if isinstance(request, dict) else None
     if source_type not in accepted:
         raise AsxError(
             f"任务 {identifier} 不能作为{operation}的来源：需要 "
-            + "、".join(f"3D 模型{MODEL_OPERATION_NAMES[name]}" for name in accepted) + "任务的结果。"
+            + "、".join(f"3D 模型{MODEL_OPERATION_NAMES[name]}" for name in accepted) + "任务。"
             + ("格式转换后的模型不能再作为来源。" if source_type == "model.convert" else ""),
             code="model_source_incompatible",
             details={"source_task_type": source_type, "accepted_task_types": list(accepted)},
@@ -296,8 +306,14 @@ def _model_source_task_id(identifier: str, task_type: str) -> str:
     return remote_id
 
 
+# Follow-ups whose source exists only inside the service: no local file can stand in.
+_TASK_ONLY_SOURCES = {
+    "model.retarget": "骨骼绑定", "model.complete": "部件分割", "model.multiview_edit": "四视图或四视图修改",
+}
+
+
 def _model_source(from_task: str | None, source_file: str | None, task_type: str) -> dict[str, str]:
-    """A 3D follow-up's source: an earlier task (``--from-task``) or a local model file (``--file``)."""
+    """A 3D follow-up's source: an earlier task (``--source``/``--from-task``) or a local model file (``--file``)."""
     if source_file is not None:
         # An animation never takes a file: say how to rig it first, whatever else was given.
         if from_task is not None and task_type != "model.retarget":
@@ -308,8 +324,8 @@ def _model_source(from_task: str | None, source_file: str | None, task_type: str
         return model_file_source(source_file, task_type)
     if from_task is None:
         raise AsxError(
-            "请通过 --from-task 指定骨骼绑定任务。" if task_type == "model.retarget"
-            else "请通过 --from-task 指定来源任务，或通过 --file 指定本地 3D 模型文件，二者选其一。",
+            f"请通过 --source 指定{_TASK_ONLY_SOURCES[task_type]}任务的 ID。" if task_type in _TASK_ONLY_SOURCES
+            else "请通过 --source 指定来源任务，或通过 --file 指定本地 3D 模型文件，二者选其一。",
             code="missing_model_input",
         )
     return {"task_id": _model_source_task_id(from_task, task_type)}
@@ -350,6 +366,17 @@ def _download_previews(
                 })
 
 
+def _asset_label(asset: dict[str, Any], is_view_task: bool) -> str:
+    """A saved file's name suffix: its view for four-view results, else its index."""
+    index = asset["index"]
+    if not is_view_task:
+        return str(index)
+    view = asset.get("view")
+    if view not in VIEW_NAMES:
+        view = VIEW_NAMES[index] if 0 <= index < len(VIEW_NAMES) else None
+    return str(view or index)
+
+
 def download_assets(
     client: AsynxClient,
     task: dict[str, Any],
@@ -374,7 +401,10 @@ def download_assets(
     directory.mkdir(parents=True, exist_ok=True)
     files: list[str] = completed_files if completed_files is not None else []
     is_video_task = str(task.get("task_type", "")).startswith("video.")
-    is_model_task = str(task.get("task_type", "")).startswith("model.")
+    task_type = str(task.get("task_type", ""))
+    # Four views are images, saved and checked as an image task's are.
+    is_view_task = task_type in VIEW_TASK_TYPES
+    is_model_task = task_type.startswith("model.") and not is_view_task
     has_video = False
     cached_assets: dict[int, dict[str, Any]] = {}
     if local_task_id:
@@ -419,7 +449,7 @@ def download_assets(
         save_started = time.perf_counter()
         try:
             if is_model_task:
-                declared_type = model_content_type(asset.get("content_type"))
+                declared_type = model_content_type(asset.get("content_type"), task_type)
                 client.asset_to_file(
                     task_id, index, temporary, download_url, metrics=asset_metrics,
                     model_content_type=declared_type,
@@ -445,7 +475,7 @@ def download_assets(
             path = (
                 Path(cached_path)
                 if isinstance(cached_path, str) and cached_path
-                else _unique_output_path(directory, f"{prefix or task_id}-{index}", extension)
+                else _unique_output_path(directory, f"{prefix or task_id}-{_asset_label(asset, is_view_task)}", extension)
             )
             path.parent.mkdir(parents=True, exist_ok=True)
             os.replace(temporary, path)
@@ -1192,6 +1222,34 @@ def _update_local_snapshot(
         connection.close()
 
 
+def _surcharge_breakdown(body: dict[str, Any], pricing: Any) -> dict[str, Any]:
+    """Which priced options a 3D quote includes and what each adds, read from the model's price.
+
+    The service prices the request as a whole; this names the parts so a person
+    can see what an option costs and drop it. A model that leaves an option out
+    of its price refuses the quote instead (``model_option_not_priced``).
+    """
+    task_type = str(body.get("task_type") or "")
+    task_input = body.get("input") if isinstance(body.get("input"), dict) else {}
+    if not task_type.startswith("model."):
+        return {}
+    options = priced_options(task_type, task_input)
+    units = request_units(task_input)
+    prices = pricing.get("surcharges") if isinstance(pricing, dict) else None
+    result: dict[str, Any] = {}
+    if units > 1:
+        result["request_units"] = units
+    if options:
+        result["options"] = options
+        result["surcharges"] = {
+            option: str(prices[option]) for option in options
+            if isinstance(prices, dict) and prices.get(option) is not None
+        }
+    if isinstance(pricing, dict) and pricing.get("amount") is not None:
+        result["base_amount"] = str(pricing["amount"])
+    return result
+
+
 def quote_payload(client: AsynxClient, body: dict[str, Any], *, tasks: int = 1) -> dict[str, Any]:
     """Ask the service what a prepared request would cost; nothing is submitted or saved."""
     from decimal import Decimal, InvalidOperation
@@ -1210,7 +1268,13 @@ def quote_payload(client: AsynxClient, body: dict[str, Any], *, tasks: int = 1) 
         "total_amount": str(amount * tasks),
         "pricing": data.get("pricing"),
         "price_source": data.get("price_source"),
+        **_surcharge_breakdown(body, data.get("pricing")),
     }
+    # The service's own breakdown wins over the one worked out from the model's price.
+    if isinstance(data.get("surcharges"), dict) and data["surcharges"]:
+        quote["surcharges"] = {key: str(value) for key, value in data["surcharges"].items()}
+    if isinstance(data.get("request_units"), int) and data["request_units"] > 1:
+        quote["request_units"] = data["request_units"]
     payload: dict[str, Any] = {
         "ok": True,
         "schema_version": 1,
@@ -1289,6 +1353,16 @@ def run_submission(
         body, model, catalog_request_id = body_from_model_followup_args(
             client, args, task_type, _model_source(from_task, getattr(args, "file", None), task_type)
         )
+    elif task_type in MODEL_IMAGE_TASK_TYPES:
+        body, model, catalog_request_id = body_from_model_image_args(client, args, task_type)
+    elif task_type == "model.generate" and getattr(args, "source", None):
+        if from_task:
+            raise AsxError(
+                "--source（四视图任务）与 --from-task（图片任务）不能同时使用。", code="conflicting_model_inputs",
+            )
+        body, model, catalog_request_id = body_from_model_args(
+            client, args, {"task_id": _model_source_task_id(args.source, MODEL_TASK_TYPE)}
+        )
     elif task_type == "model.generate":
         if from_task:
             if args.image:
@@ -1344,7 +1418,11 @@ def run_submission(
         )
     prepared_at = time.perf_counter()
     if getattr(args, "quote", False):
-        return quote_payload(client, body), 0
+        try:
+            return quote_payload(client, body), 0
+        except AsxError as exc:
+            explain_unpriced_option(exc)
+            raise
     if not args.idempotency_key:
         _refuse_unconfirmed_twin(client, body, task_type.removeprefix("image."))
     idempotency_key = validate_idempotency_key(
@@ -1389,6 +1467,7 @@ def run_submission(
     except AsxError as exc:
         # While the earlier attempt may still arrive, a refusal of this one settles nothing.
         exc.replayed = exc.replayed or in_flight
+        explain_unpriced_option(exc)
         _record_submit_error(local_id, exc)
         if exc.details is None:
             exc.details = {}

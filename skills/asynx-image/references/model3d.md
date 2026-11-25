@@ -1,6 +1,6 @@
 # 3D 模型操作
 
-通过文字描述或一张参考图生成 3D 模型，结果为 GLB 文件，有预览图时一并下载。已生成的模型或用户提供的本地模型文件可继续做绑定检查、骨骼绑定、套用动画与格式转换，见[绑定、动画与格式转换](#绑定动画与格式转换)。单任务默认等待完成并下载结果；需要后台提交时加 `--detach`，之后使用原任务 ID 查询或等待。
+通过文字描述、一张参考图或多张视角图生成 3D 模型，结果为 GLB 文件，有预览图时一并下载。已生成的模型或用户提供的本地模型文件可继续做绑定检查、骨骼绑定、套用动画与格式转换，见[绑定、动画与格式转换](#绑定动画与格式转换)；也可重新贴图、重拓扑、展开 UV、分割与补全部件，或由一张图生成四视图与高斯泼溅文件，见[模型处理、四视图与高斯泼溅](#模型处理四视图与高斯泼溅)。加价选项与报价见[选项加价](#选项加价)。单任务默认等待完成并下载结果；需要后台提交时加 `--detach`，之后使用原任务 ID 查询或等待。
 
 命令中的 `<skill-dir>` 替换为当前 Skill 的绝对路径。Windows 可使用 `py` 替代 `python3`。
 
@@ -23,13 +23,83 @@ python3 "<skill-dir>/scripts/asynx.py" model generate --prompt "<模型描述>" 
 | `--no-pbr` | 生成贴图但不生成 PBR 材质 |
 | `--max-faces` | 面数上限，1–2,000,000；是预算而非精确目标，实际面数可能更少 |
 | `--seed` / `--texture-seed` | 几何与贴图的随机种子，0–2147483647；`--texture-seed` 不能与 `--no-texture` 同用 |
+| `--texture-quality` | 贴图质量：`fast`、`standard`、`detailed`（高清，可能加价）、`extreme`（8K，可能加价）；不能与 `--no-texture` 同用 |
+| `--geometry-quality` | 几何质量：`standard` 或 `detailed`（可能加价） |
+| `--quad` | 四边面拓扑（可能加价） |
+| `--low-poly` | 智能低多边形（可能加价） |
+| `--parts` | 按部件分开生成（可能加价），结果不带贴图，须同时加 `--no-texture` |
+| `--front` / `--left` / `--back` / `--right` | 多视图生成的视角图，见下文 |
+| `--source` | 多视图生成：一个已成功的四视图或四视图修改任务 ID |
 | `--model` | 3D 模型名称 |
 
-未指定的参数不发送，由服务采用默认值（默认生成贴图与 PBR 材质）。生成的输出格式固定为 GLB；需要其他格式时对生成结果执行 `model convert`，不提供本地格式转换或模型编辑命令。3D 生成不使用图片命令的 `--quality`、`--image-size`、`--count`、`--output-format` 与 `--reference`。
+未指定的参数不发送，由服务采用默认值（默认生成贴图与 PBR 材质）。标注“可能加价”的选项是否另收费、收多少由所选模型的价格决定，见[选项加价](#选项加价)。
+
+### 多视图生成
+
+```bash
+python3 "<skill-dir>/scripts/asynx.py" model generate --front "/abs/front.png" --left "/abs/left.png" --back "/abs/back.png"
+python3 "<skill-dir>/scripts/asynx.py" model generate --source "<multiview-task-id>"
+```
+
+- 视角图：`--front` 必填，并至少再给 `--left`、`--back`、`--right` 中的一张；同一物体、背景干净、视角准确时效果最稳定。本地图片与链接的处理同参考图。
+- `--source`：使用 `model multiview` 或 `model multiview-edit` 任务的四张视图，只接受任务 ID，不能用下载到的图片代替（那会改为上传视角图，并失去同一上游账户的关联）。
+- 视角图与 `--source` 二选一，都不能与 `--prompt`、`--image`、`--negative-prompt`、`--from-task` 同用。生成的输出格式固定为 GLB；需要其他格式时对生成结果执行 `model convert`，不提供本地格式转换或模型编辑命令。3D 生成不使用图片命令的 `--quality`、`--image-size`、`--count`、`--output-format` 与 `--reference`。
+
+## 模型处理、四视图与高斯泼溅
+
+| 命令 | 来源 | 主要参数 | 结果 |
+| --- | --- | --- | --- |
+| `model texture` | 生成、重新贴图、重拓扑、UV、分割或补全任务，或本地模型文件 | `--prompt` 或 `--image`（二选一，可都省略）、`--style-image`（仅与 `--prompt` 同用）、`--texture-quality`、`--no-pbr`、`--seed`、`--alignment original_image\|geometry`、`--part` | 重新贴图的 GLB |
+| `model retopology` | 同上 | `--max-faces`（1–2,000,000）、`--quad`、`--smart-uv`、`--part` | 重拓扑或减面后的 GLB |
+| `model uv` | 同上 | 无 | 展开 UV 的 GLB，UV 布局图作为预览图 |
+| `model segment` | 同上 | `--granularity simple\|balanced\|detailed`、`--split-by-connectivity`、`--reference-image` | 分割为部件的 GLB |
+| `model complete` | 仅部件分割任务 ID | `--completion ai\|quick_cap`、`--part` | 补全部件后的 GLB |
+| `model multiview` | 一张图片 `--image` | 无 | 四张视图图片 |
+| `model multiview-edit` | 仅四视图任务 ID（修改结果不能再改） | `--edit 视角=修改要求`（必填，可重复，每个视角最多一次） | 修改后的四张视图图片 |
+| `model splat` | 一张图片 `--image` | `--seed` | 一个 `.splat` 高斯泼溅文件 |
+
+```bash
+python3 "<skill-dir>/scripts/asynx.py" model texture --source "<task-id>" --prompt "做旧的青铜质感" --texture-quality detailed
+python3 "<skill-dir>/scripts/asynx.py" model retopology --file "/absolute/path/robot.glb" --max-faces 10000 --quad
+python3 "<skill-dir>/scripts/asynx.py" model segment --source "<task-id>" --granularity balanced
+python3 "<skill-dir>/scripts/asynx.py" model complete --source "<segment-task-id>"
+python3 "<skill-dir>/scripts/asynx.py" model multiview --image "/absolute/path/cat.png"
+python3 "<skill-dir>/scripts/asynx.py" model multiview-edit --source "<multiview-task-id>" --edit "front=戴上红色帽子" --edit "back=加一个背包"
+python3 "<skill-dir>/scripts/asynx.py" model splat --image "/absolute/path/room.png"
+```
+
+- 来源用 `--source <任务 ID>` 传入（与 `--from-task` 相同），或在表中允许时用 `--file` 传入本地模型文件，二者选其一，规则同[本地模型文件](#本地模型文件)。`model complete` 与 `model multiview-edit` 的来源只存在于服务的原任务中，`--file` 返回 `model_source_requires_task`，不上传、不提交。
+- `--part` 指定只处理的部件名（通常来自部件分割结果），可重复，最多 64 个。
+- `model complete` 未指定 `--completion` 时由服务按 `ai` 补全，该方式可能加价；`quick_cap` 为快速封口。
+- `model multiview-edit` **按修改的视角个数计费**；同一视角重复 `--edit` 会被拒绝（`invalid_view_edit`），把要求合并到一条里。
+- 四视图结果按视角命名保存为 `…-front.png`、`…-left.png`、`…-back.png`、`…-right.png`，出现在 `images` 中，`models` 为空；都可作为 `model generate --source` 的来源；只有原四视图任务可作为 `model multiview-edit --source` 的来源，修改结果不能再次修改，需要时从原四视图任务重新修改。
+- 高斯泼溅结果按服务交付的原样保存为 `.splat`，列在 `models` 中（`format` 为 `splat`），脚本不检查内容；需要专门的泼溅查看器打开。
+- 这些命令同样支持 `--model`、`--output-dir`、`--idempotency-key`、`--detach`、`--max-wait` 与 `--quote`，每次提交都是单独计费的任务。
+
+## 选项加价
+
+3D 模型按次计价，部分选项在单价之上另加价，加价金额由服务方为每个模型分别配置，没有固定价格：
+
+| 选项（`surcharges` 中的名称） | 触发方式 |
+| --- | --- |
+| `texture_hd` | `--texture-quality detailed` |
+| `texture_8k` | `--texture-quality extreme` |
+| `geometry_detailed` | `--geometry-quality detailed` |
+| `quad` | `--quad`（生成或重拓扑） |
+| `low_poly` | `--low-poly` |
+| `parts` | `--parts` |
+| `convert_advanced` | `model convert` 带任一高级转换参数 |
+| `ai_completion` | `model complete` 使用 `ai` 补全（默认） |
+
+费用 =（单价 + 所选选项的加价之和）×次数；次数为动画个数、修改的视角个数，其余为 1。模型目录（`models --modality model`）的 `pricing.surcharges` 列出各模型为哪些选项定价，金额为 `0` 表示免费提供。
+
+加 `--quote` 报价时，`quote` 中的 `base_amount` 为单价，`options` 为请求包含的加价选项，`surcharges` 为各选项的加价，`request_units` 为大于 1 时的次数，`amount_per_task` 为服务计算的总价，以服务为准。
+
+所选模型没有为某个选项定价时，提交或报价被拒绝，返回 `model_option_not_priced`（`details.option` 为选项名，`task_created: false`，未创建任务、未扣费）。向用户说明哪项选项不可用，由用户决定：去掉对应参数后重新提交，或在 `pricing.surcharges` 列出该选项的模型中选一个，通过 `--model` 指定。不要原样重试。
 
 ## 模型选择
 
-3D 模型名称由服务方配置，脚本没有内置默认名称。生成、绑定检查与骨骼绑定、动画、格式转换通常是不同的模型条目，每个条目的 `task_types` 列出它提供的操作（`model.generate`、`model.rig_check`、`model.rig`、`model.retarget`、`model.convert`）。
+3D 模型名称由服务方配置，脚本没有内置默认名称。生成、绑定检查与骨骼绑定、动画、格式转换通常是不同的模型条目，每个条目的 `task_types` 列出它提供的操作（`model.generate`、`model.rig_check`、`model.rig`、`model.retarget`、`model.convert`、`model.texture`、`model.retopology`、`model.uv`、`model.segment`、`model.complete`、`model.multiview`、`model.multiview_edit`、`model.splat`）。同一操作的不同模型在效果、可用选项与价格上可能不同。
 
 每条命令按自己的操作挑选模型：账户只有一个提供该操作的 3D 模型时可省略 `--model`；有多个时命令会停止并列出名称（`model_required`），由用户选定后通过 `--model` 传入；没有时返回 `no_compatible_model`，说明当前账户未开通该操作。查看可用模型、各自提供的操作及价格：
 
@@ -64,13 +134,14 @@ python3 "<skill-dir>/scripts/asynx.py" model rig --file "/absolute/path/robot.gl
 
 | 命令 | 可用来源 | 参数 | 结果 |
 | --- | --- | --- | --- |
-| `model rig-check` | 生成任务或本地模型文件 | 无 | 只返回结论 `rig_check`，不交付文件 |
-| `model rig` | 生成任务或本地模型文件 | `--rig-type`、`--skeleton`、`--format` | 带骨骼的模型文件，有预览图时一并下载 |
+| `model rig-check` | 生成、重新贴图、重拓扑或 UV 任务，或本地模型文件 | 无 | 只返回结论 `rig_check`，不交付文件 |
+| `model rig` | 同上 | `--rig-type`、`--skeleton`、`--format` | 带骨骼的模型文件，有预览图时一并下载 |
 | `model animate` | 骨骼绑定任务 | `--animation`（必填，可重复，最多 5 个）、`--format` | 包含所选动画的一个模型文件，无预览图 |
-| `model convert` | 生成、骨骼绑定或动画任务，或本地模型文件 | `--format`（必填） | 目标格式的模型文件，有预览图时一并下载 |
+| `model convert` | 生成、处理、骨骼绑定或动画任务，或本地模型文件 | `--format`（必填）、高级转换参数 | 目标格式的模型文件，有预览图时一并下载 |
 
 - `--rig-type`：`biped`、`quadruped`、`hexapod`、`octopod`、`avian`、`serpentine`、`aquatic`、`others`。`--skeleton`（骨骼命名规范）：`tripo`、`mixamo`、`actorcore`、`unity`、`unreal`、`vrm`，仅在 `--rig-type` 为 `biped` 或省略时可用。两者均可省略，省略时不发送，由服务决定。
 - `rig` 与 `animate` 的 `--format`：`glb`（默认）或 `fbx`。`convert` 的 `--format`：`gltf`、`fbx`、`usdz`、`obj`、`stl`、`3mf`，必须指定；转换结果不能再作为来源，需要多种格式时分别对同一来源转换。
+- `convert` 的高级转换参数：`--max-faces`（正整数）、`--quad`、`--force-symmetry`（须与 `--quad` 同用）、`--flatten-bottom`、`--flatten-bottom-threshold`（大于 0）、`--texture-size`（256–8192）、`--texture-format`（`jpeg`、`png`、`webp`、`bmp`、`tiff`、`tga`、`exr`、`hdr`、`dpx`）、`--pivot-to-center-bottom`、`--scale-factor`（大于 0）。带任一项即为高级转换，可能加价（`convert_advanced`）；都不带时为普通转换。
 - `--animation` 为动画标识，例如 `preset:idle`、`preset:walk`、`preset:run`、`preset:quadruped:walk`。一个任务可套用 1–5 个不重复的动画，每个用一次 `--animation` 指定，例如走路、受击、攻击三个动作：`--animation preset:walk --animation preset:hurt --animation preset:slash`。多个动画合在同一个任务里交付一个模型文件，**按动画个数计费**（三个动画即三倍单价）；超过 5 个时分成多个任务提交。可用标识取决于骨骼类型，脚本不校验标识是否存在：标识不被支持时提交会被受理，随后任务失败；失败的任务不计费，按失败原因更换标识后重新提交。
 - 四条命令同样支持 `--model`、`--output-dir`、`--idempotency-key`、`--detach`、`--max-wait` 与 `--quote`。绑定检查通常免费或费用很低；骨骼绑定、动画与格式转换均为付费任务，每提交一次计费一次。费用不明确或用户想先了解时加 `--quote`。
 
@@ -144,7 +215,7 @@ python3 "<skill-dir>/scripts/asynx.py" recent --modality model
 
 生成时间通常超过宿主单条命令的时长上限：可加 `--max-wait <秒>`（略小于上限），到时返回 `wait_timeout: true` 与仍在运行的任务，任务不会被取消，再按返回的 `next_action_args` 执行 `wait`。用户想先了解费用时加 `--quote`，只返回服务报价，不提交、不扣费。
 
-直接交付返回的 `files`（绝对路径）：`models` 为模型文件，其 `format` 为实际保存的格式（`glb`、`fbx`、`gltf`、`obj`、`stl`、`usdz`、`3mf` 或 `zip`），`images` 为预览图，`media` 标明每个文件的类型。预览图为可选附件，生成与骨骼绑定通常附带，动画与格式转换通常没有：缺失或下载失败时仅附带 `preview_unavailable` 提示，模型仍正常交付，需要时可再次 `wait` 补下载。`images` 中的预览图不是模型。
+直接交付返回的 `files`（绝对路径）：`models` 为模型文件，其 `format` 为实际保存的格式（`glb`、`fbx`、`gltf`、`obj`、`stl`、`usdz`、`3mf`、`zip` 或高斯泼溅的 `splat`），`images` 为预览图，`media` 标明每个文件的类型。预览图为可选附件，生成与骨骼绑定通常附带，动画与格式转换通常没有：缺失或下载失败时仅附带 `preview_unavailable` 提示，模型仍正常交付，需要时可再次 `wait` 补下载。`images` 中的预览图不是模型；四视图任务的四张视图同样在 `images` 中，是该任务的结果本身。
 
 格式转换的结果以服务实际交付的文件为准，不一定与请求的格式同名：请求 `gltf` 时通常交付单文件的 GLB（`format` 为 `glb`），请求 `obj` 时通常交付包含 `.obj`、`.mtl` 与贴图的 ZIP 压缩包（`format` 为 `zip`）。脚本按服务交付的原样保存，不解压；交付该压缩包并说明其中包含所需格式的模型，用户要求时再解压。
 

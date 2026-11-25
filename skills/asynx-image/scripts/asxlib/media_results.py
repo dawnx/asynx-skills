@@ -10,6 +10,7 @@ from .errors import AsxError
 from .image_results import attach_image_details
 from .svg_results import is_svg, svg_details
 
+SPLAT_CONTENT_TYPE = "application/octet-stream"
 # 3D result types the service delivers and the extension each is saved under.
 # An archive is kept as delivered and never unpacked.
 MODEL_FILE_EXTENSIONS = {
@@ -21,6 +22,8 @@ MODEL_FILE_EXTENSIONS = {
     "model/vnd.usdz+zip": "usdz",
     "model/3mf": "3mf",
     "application/zip": "zip",
+    # A Gaussian splat has no registered media type; only a splat task declares it.
+    SPLAT_CONTENT_TYPE: "splat",
 }
 
 
@@ -39,9 +42,15 @@ def image_mime(data: bytes) -> str:
     raise AsxError("结果需为 PNG、JPEG、WebP、GIF 或 SVG。", code="unsupported_image_format")
 
 
-def model_content_type(value: Any) -> str | None:
-    """The 3D result type a declared content type names, if it is one the service delivers."""
+def model_content_type(value: Any, task_type: str | None = None) -> str | None:
+    """The 3D result type a declared content type names, if it is one the service delivers.
+
+    A generic binary type names a splat only on a splat task: any other 3D result
+    declared that way is identified from its bytes as before.
+    """
     normalized = value.split(";", 1)[0].strip().lower() if isinstance(value, str) else ""
+    if normalized == SPLAT_CONTENT_TYPE and task_type != "model.splat":
+        return None
     return normalized if normalized in MODEL_FILE_EXTENSIONS else None
 
 
@@ -62,7 +71,8 @@ def media_file_info(path: Path, *, model_content_type_hint: str | None = None) -
     that answer comes first: bytes that happen to look like an image do not
     turn a 3D result into something else.
     """
-    declared = model_content_type(model_content_type_hint) or next(
+    hint = model_content_type_hint.split(";", 1)[0].strip().lower() if model_content_type_hint else None
+    declared = (hint if hint in MODEL_FILE_EXTENSIONS else None) or next(
         (name for name, suffix in MODEL_FILE_EXTENSIONS.items() if path.suffix.lower() == f".{suffix}"), None
     )
     with path.open("rb") as source:

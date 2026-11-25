@@ -23,11 +23,17 @@ from .constants import (
 from .errors import AsxError
 from .local_images import execute_local_image
 from .models3d import (
+    COMPLETION_MODES,
     CONVERT_FORMATS,
+    CONVERT_TEXTURE_FORMATS,
+    GEOMETRY_QUALITIES,
     MODEL_COMMAND_TASK_TYPES,
     RIG_TYPES,
     RIGGED_FORMATS,
+    SEGMENT_GRANULARITIES,
     SKELETON_PROFILES,
+    TEXTURE_ALIGNMENTS,
+    TEXTURE_QUALITIES,
 )
 from .output import emit, log
 from .tasks import (
@@ -302,7 +308,9 @@ def parser() -> argparse.ArgumentParser:
     video_generate.add_argument("--max-wait", type=float, help=_MAX_WAIT_HELP)
     video_generate.add_argument("--quote", action="store_true", help=_QUOTE_HELP)
 
-    model = commands.add_parser("model", help="生成 3D 模型，并对已生成的模型做绑定检查、骨骼绑定、动画与格式转换")
+    model = commands.add_parser(
+        "model", help="生成 3D 模型、四视图与高斯泼溅，并对模型做贴图、重拓扑、UV、分割、补全、绑定、动画与格式转换",
+    )
     model_commands_3d = model.add_subparsers(dest="model_command", required=True)
     model_generate = model_commands_3d.add_parser("generate", help="生成并下载 GLB 3D 模型")
     model_generate.add_argument("--prompt", help="文字生成的模型描述，最多 1024 个字符；与 --image 二选一")
@@ -314,20 +322,37 @@ def parser() -> argparse.ArgumentParser:
     model_generate.add_argument("--max-faces", type=int, help="面数上限（1–2000000），实际面数可能更少")
     model_generate.add_argument("--seed", type=int, help="几何随机种子")
     model_generate.add_argument("--texture-seed", type=int, help="贴图随机种子")
+    model_generate.add_argument(
+        "--texture-quality", choices=TEXTURE_QUALITIES,
+        help="贴图质量；detailed（高清）与 extreme（8K）在模型定价了该选项时另行加价",
+    )
+    model_generate.add_argument(
+        "--geometry-quality", choices=GEOMETRY_QUALITIES, help="几何质量；detailed 在模型定价了该选项时另行加价",
+    )
+    model_generate.add_argument("--quad", action="store_true", help="输出四边面拓扑（可能加价）")
+    model_generate.add_argument("--low-poly", action="store_true", help="智能低多边形（可能加价）")
+    model_generate.add_argument("--parts", action="store_true", help="按部件分开生成，须同时加 --no-texture（可能加价）")
+    for view, label in (("front", "正面"), ("left", "左侧"), ("back", "背面"), ("right", "右侧")):
+        model_generate.add_argument(
+            f"--{view}", help=f"多视图生成的{label}图，本地路径或 HTTP(S) 链接；须有 --front 且至少两张视角图",
+        )
+    model_generate.add_argument(
+        "--source", help="多视图生成：已成功完成的四视图或四视图修改任务 ID；与 --front 等视角图二选一",
+    )
     _add_model_task_options(model_generate, operation="生成")
 
-    source_help = "来源任务的本地或服务端任务 ID，须为已成功完成的{}任务"
+    source_help = "来源任务的本地或服务端任务 ID，须为已成功完成的{}任务；--from-task 与之相同"
     file_help = (
         "本地 3D 模型文件路径（GLB、FBX、OBJ 或 STL，按扩展名判断，最大 150 MB），"
         "会先上传再提交；与 --from-task 二选一"
     )
     rig_check = model_commands_3d.add_parser("rig-check", help="检查 3D 模型能否绑定骨骼，只返回结论，不交付文件")
-    rig_check.add_argument("--from-task", help=source_help.format(" 3D 模型生成") + "；与 --file 二选一")
+    rig_check.add_argument("--source", "--from-task", dest="from_task", help=source_help.format(" 3D 模型生成、重新贴图、重拓扑或 UV 展开") + "；与 --file 二选一")
     rig_check.add_argument("--file", help=file_help)
     _add_model_task_options(rig_check, operation="绑定检查")
 
     rig = model_commands_3d.add_parser("rig", help="为 3D 模型绑定骨骼并下载结果")
-    rig.add_argument("--from-task", help=source_help.format(" 3D 模型生成") + "；与 --file 二选一")
+    rig.add_argument("--source", "--from-task", dest="from_task", help=source_help.format(" 3D 模型生成、重新贴图、重拓扑或 UV 展开") + "；与 --file 二选一")
     rig.add_argument("--file", help=file_help)
     rig.add_argument("--rig-type", choices=RIG_TYPES, help="骨骼类型；省略时由服务决定")
     rig.add_argument("--skeleton", choices=SKELETON_PROFILES, help="骨骼命名规范，仅用于双足（biped）骨骼；省略时由服务决定")
@@ -335,7 +360,7 @@ def parser() -> argparse.ArgumentParser:
     _add_model_task_options(rig, operation="骨骼绑定")
 
     animate = model_commands_3d.add_parser("animate", help="为已绑定骨骼的 3D 模型套用 1–5 个动画并下载结果")
-    animate.add_argument("--from-task", help=source_help.format("骨骼绑定"))
+    animate.add_argument("--source", "--from-task", dest="from_task", help=source_help.format("骨骼绑定"))
     animate.add_argument(
         "--file", help="不支持：本地模型须先通过 model rig --file 绑定骨骼，再用该任务 ID 套用动画",
     )
@@ -348,11 +373,88 @@ def parser() -> argparse.ArgumentParser:
 
     convert = model_commands_3d.add_parser("convert", help="将 3D 模型转换为其他文件格式并下载结果")
     convert.add_argument(
-        "--from-task", help=source_help.format(" 3D 模型生成、骨骼绑定或动画") + "；与 --file 二选一",
+        "--source", "--from-task", dest="from_task", help=source_help.format(" 3D 模型生成、后处理、骨骼绑定或动画") + "；与 --file 二选一",
     )
     convert.add_argument("--file", help=file_help)
     convert.add_argument("--format", required=True, choices=CONVERT_FORMATS, help="目标格式")
+    advanced = "高级转换参数，任一项即为高级转换（模型定价了 convert_advanced 时另行加价）"
+    convert.add_argument("--max-faces", type=int, help=f"面数上限；{advanced}")
+    convert.add_argument("--quad", action="store_true", help=f"转为四边面；{advanced}")
+    convert.add_argument("--force-symmetry", action="store_true", help=f"强制对称，须与 --quad 同用；{advanced}")
+    convert.add_argument("--flatten-bottom", action="store_true", help=f"压平底部；{advanced}")
+    convert.add_argument("--flatten-bottom-threshold", type=float, help=f"压平底部的阈值，大于 0；{advanced}")
+    convert.add_argument("--texture-size", type=int, help=f"贴图尺寸 256–8192；{advanced}")
+    convert.add_argument("--texture-format", choices=CONVERT_TEXTURE_FORMATS, help=f"贴图格式；{advanced}")
+    convert.add_argument("--pivot-to-center-bottom", action="store_true", help=f"轴心移到底部中心；{advanced}")
+    convert.add_argument("--scale-factor", type=float, help=f"缩放倍数，大于 0；{advanced}")
     _add_model_task_options(convert, operation="格式转换")
+
+    editable = " 3D 模型生成、重新贴图、重拓扑、UV 展开、部件分割或部件补全"
+    part_help = "只处理指定部件（部件分割结果中的部件名），可重复，最多 64 个"
+    texture = model_commands_3d.add_parser("texture", help="为 3D 模型重新生成贴图并下载 GLB")
+    texture.add_argument("--source", "--from-task", dest="from_task", help=source_help.format(editable) + "；与 --file 二选一")
+    texture.add_argument("--file", help=file_help)
+    texture.add_argument("--prompt", help="新贴图的文字描述，1–1024 个字符；与 --image 二选一")
+    texture.add_argument("--image", help="贴图参考图，本地路径或 HTTP(S) 链接；与 --prompt 二选一")
+    texture.add_argument("--style-image", help="风格参考图，只能与 --prompt 同用")
+    texture.add_argument("--texture-quality", choices=TEXTURE_QUALITIES, help="贴图质量；detailed 与 extreme 可能加价")
+    texture.add_argument("--no-pbr", action="store_true", help="不生成 PBR 材质")
+    texture.add_argument("--seed", type=int, help="贴图随机种子")
+    texture.add_argument("--alignment", choices=TEXTURE_ALIGNMENTS, help="贴图对齐参考图（original_image）或几何（geometry）")
+    texture.add_argument("--part", action="append", help=part_help)
+    _add_model_task_options(texture, operation="重新贴图")
+
+    retopology = model_commands_3d.add_parser("retopology", help="对 3D 模型重拓扑或减面并下载 GLB")
+    retopology.add_argument("--source", "--from-task", dest="from_task", help=source_help.format(editable) + "；与 --file 二选一")
+    retopology.add_argument("--file", help=file_help)
+    retopology.add_argument("--max-faces", type=int, help="目标面数上限（1–2000000）")
+    retopology.add_argument("--quad", action="store_true", help="输出四边面（可能加价）")
+    retopology.add_argument("--smart-uv", action="store_true", help="同时智能展开 UV")
+    retopology.add_argument("--part", action="append", help=part_help)
+    _add_model_task_options(retopology, operation="重拓扑")
+
+    uv = model_commands_3d.add_parser("uv", help="为 3D 模型智能展开 UV 并下载 GLB")
+    uv.add_argument("--source", "--from-task", dest="from_task", help=source_help.format(editable) + "；与 --file 二选一")
+    uv.add_argument("--file", help=file_help)
+    _add_model_task_options(uv, operation="UV 展开")
+
+    segment = model_commands_3d.add_parser("segment", help="将 3D 模型分割为部件并下载 GLB")
+    segment.add_argument("--source", "--from-task", dest="from_task", help=source_help.format(editable) + "；与 --file 二选一")
+    segment.add_argument("--file", help=file_help)
+    segment.add_argument("--granularity", choices=SEGMENT_GRANULARITIES, help="分割粒度")
+    segment.add_argument("--split-by-connectivity", action="store_true", help="按网格连通性拆分")
+    segment.add_argument("--reference-image", help="分割参考图，本地路径或 HTTP(S) 链接")
+    _add_model_task_options(segment, operation="部件分割")
+
+    complete = model_commands_3d.add_parser("complete", help="补全部件分割后的残缺部件并下载 GLB")
+    complete.add_argument("--source", "--from-task", dest="from_task", help=source_help.format("部件分割") + "；不接受本地文件")
+    complete.add_argument("--file", help="不支持：部件补全只接受 Asynx 部件分割任务")
+    complete.add_argument(
+        "--completion", choices=COMPLETION_MODES,
+        help="补全方式：ai（默认，模型定价了 ai_completion 时另行加价）或 quick_cap（快速封口）",
+    )
+    complete.add_argument("--part", action="append", help=part_help)
+    _add_model_task_options(complete, operation="部件补全")
+
+    multiview = model_commands_3d.add_parser("multiview", help="由一张图生成前、左、后、右四张视图并下载")
+    multiview.add_argument("--image", required=True, help="参考图，本地路径或 HTTP(S) 链接，仅一张")
+    _add_model_task_options(multiview, operation="四视图")
+
+    multiview_edit = model_commands_3d.add_parser("multiview-edit", help="按视角用文字修改四视图并下载四张视图")
+    multiview_edit.add_argument(
+        "--source", "--from-task", dest="from_task", help=source_help.format("四视图或四视图修改") + "；不接受本地文件",
+    )
+    multiview_edit.add_argument("--file", help="不支持：四视图修改只接受 Asynx 四视图任务")
+    multiview_edit.add_argument(
+        "--edit", action="append", required=True,
+        help="视角=修改要求，例如 front=把帽子改成红色；视角为 front/left/back/right，可重复、每个视角最多一次，按修改的视角数计费",
+    )
+    _add_model_task_options(multiview_edit, operation="四视图修改")
+
+    splat = model_commands_3d.add_parser("splat", help="由一张图生成高斯泼溅（.splat）文件并下载")
+    splat.add_argument("--image", required=True, help="参考图，本地路径或 HTTP(S) 链接，仅一张")
+    splat.add_argument("--seed", type=int, help="随机种子")
+    _add_model_task_options(splat, operation="高斯泼溅")
 
     status = commands.add_parser("status", help="查询任务在服务端的最新状态")
     status.add_argument("task_id", help="服务端任务 ID")

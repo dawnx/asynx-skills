@@ -32,6 +32,9 @@ GLB = (
 )
 # A binary FBX header for transport tests, not a loadable scene.
 FBX = b"Kaydara FBX Binary  \x00\x1a\x00" + (7400).to_bytes(4, "little") + bytes(13)
+# A Gaussian splat has no signature; the service declares it as generic binary.
+SPLAT = bytes(range(32)) * 4
+VIEWS = ("front", "left", "back", "right")
 
 
 def _archive() -> bytes:
@@ -63,11 +66,16 @@ MODELS_3D = [
     _model3d("tripo-rig", "model.rig_check", "model.rig"),
     _model3d("tripo-animate", "model.retarget"),
     _model3d("tripo-convert", "model.convert"),
+    _model3d("tripo-multiview", "model.multiview"),
+    _model3d("tripo-multiview-edit", "model.multiview_edit"),
+    _model3d("tripo-splat", "model.splat"),
 ]
 
 
 def _model_file(task: dict[str, Any]) -> tuple[bytes, str]:
     """The file a 3D task delivers: GLB unless its request names another format."""
+    if task["task_type"] == "model.splat":
+        return SPLAT, "application/octet-stream"
     output = task["input"].get("output")
     requested = output["formats"][0] if isinstance(output, dict) and output.get("formats") else "glb"
     if requested == "glb":
@@ -301,12 +309,25 @@ def _public_task(task: dict[str, Any], base_url: str) -> dict[str, Any]:
                 "data": {"riggable": riggable, "recommended_rig_type": "biped" if riggable else None},
             }
             return response
+        if task["task_type"] in {"model.multiview", "model.multiview_edit"}:
+            # Four views, one image each, at fixed positions.
+            response["result"] = {
+                "assets": [{
+                    "index": index, "id": f"asset_{task['id']}_{view}", "kind": "image", "role": "output_view",
+                    "content_type": "image/png", "size_bytes": len(PNG), "width": 1, "height": 1,
+                    "view": view,
+                    "download_url": f"{base_url}/v1/tasks/{task['id']}/assets/{index}",
+                } for index, view in enumerate(VIEWS)],
+                "auxiliary_assets": [], "image_count": None,
+            }
+            return response
         if task["task_type"].startswith("model."):
             links = [f"{base_url}/v1/tasks/{task['id']}/assets/{index}" for index in (0, 1)]
             content, content_type = _model_file(task)
             response["result"] = {
                 "assets": [{
-                    "index": 0, "id": f"asset_{task['id']}", "kind": "model", "role": "output_model",
+                    "index": 0, "id": f"asset_{task['id']}", "role": "output_model",
+                    "kind": "file" if task["task_type"] == "model.splat" else "model",
                     "content_type": content_type, "size_bytes": len(content),
                     "width": None, "height": None, "download_url": links[0],
                 }],
@@ -476,13 +497,18 @@ class MockHandler(BaseHTTPRequestHandler):
             if task is None:
                 self._error(404, "not_found", "Mock Task 不存在")
                 return
-            model3d = task["task_type"].startswith("model.")
+            views = task["task_type"] in {"model.multiview", "model.multiview_edit"}
+            model3d = task["task_type"].startswith("model.") and not views
+            if match[1] == "view" and not views:
+                self._error(404, "not_found", "Mock 路由不存在")
+                return
             if (
-                match[1] == "preview" and task["task_type"] not in {"model.generate", "model.convert"}
+                match[1] == "preview" and not views
+                and task["task_type"] not in {"model.generate", "model.convert"}
             ) or (match[1] == "asset" and task["task_type"] == "model.rig_check"):
                 self._error(404, "not_found", "Mock 路由不存在")
                 return
-            if match[1] in {"asset", "preview"}:
+            if match[1] in {"asset", "preview", "view"}:
                 if task["status"] != "succeeded":
                     self._error(409, "task_not_succeeded", "Task 尚未成功")
                     return
@@ -631,6 +657,8 @@ def re_task(path: str) -> tuple[str, str] | None:
         return parts[2], "asset"
     if len(parts) == 5 and parts[:2] == ["v1", "tasks"] and parts[3:] == ["assets", "1"]:
         return parts[2], "preview"
+    if len(parts) == 5 and parts[:2] == ["v1", "tasks"] and parts[3] == "assets" and parts[4] in {"2", "3"}:
+        return parts[2], "view"
     return None
 
 
