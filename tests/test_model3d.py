@@ -342,6 +342,20 @@ class ModelOperationBodyTests(unittest.TestCase):
         self.assertEqual(error["details"]["next_action_args"], ["models", "--modality", "model"])
 
 
+    def test_an_unpriced_option_on_an_unconfirmed_retry_points_to_recover_not_a_resubmit(self):
+        # Guards a double charge: the earlier attempt may have been accepted, so
+        # "not created, change and resubmit" would buy the same model twice.
+        error = AsxError(
+            "所选模型没有为请求中的某个选项定价。", code="model_option_not_priced", http_status=422,
+            details={"option": "geometry_detailed"}, task_created=False, next_step="change_request",
+        )
+        error.replayed = True
+        models3d.explain_unpriced_option(error)
+        payload = error.payload()["error"]
+        self.assertNotIn("task_created", payload)
+        self.assertIn("task recover", payload["message"])
+        self.assertNotIn("next_action_args", payload["details"])
+
 class ModelCLITests(unittest.TestCase):
     setUp = image_e2e.CLIE2ETestCase.setUp
     tearDown = image_e2e.CLIE2ETestCase.tearDown

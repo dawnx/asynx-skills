@@ -590,14 +590,28 @@ def request_units(task_input: dict[str, Any]) -> int:
     return 1
 
 
-def explain_unpriced_option(error: AsxError) -> None:
-    """Say how to get past model_option_not_priced: another model, or without the option."""
+def explain_unpriced_option(error: AsxError, *, quote: bool = False) -> None:
+    """Say how to get past model_option_not_priced: another model, or without the option.
+
+    A quote never creates a task. A submission does unless the service said it did
+    not: while an earlier attempt under the same key is unanswered, this refusal
+    settles nothing, so the caller must recover that attempt, not resubmit.
+    """
     if error.code != "model_option_not_priced":
         return
     details = error.details if isinstance(error.details, dict) else {}
     option = details.get("option")
     flag = PRICED_OPTION_FLAGS.get(option) if isinstance(option, str) else None
     removal = f"去掉 {flag}" if flag else "去掉该选项"
+    if not quote and not error.submission_rejected:
+        error.message = (
+            f"{error.message.rstrip('。')}。此前的同一提交尚未确认，可能已被受理；"
+            "请先运行 task recover 确认原提交，确认未创建任务后再修改参数重新提交。"
+        )
+        if flag:
+            details.setdefault("option_flag", flag)
+        error.details = details
+        return
     error.message = (
         f"{error.message.rstrip('。')}。任务未创建、未扣费。可以{removal}后重新提交，"
         "或运行 models --modality model，在 pricing.surcharges 中列出该选项的模型里选一个，通过 --model 指定。"

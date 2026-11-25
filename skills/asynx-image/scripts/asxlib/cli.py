@@ -442,7 +442,7 @@ def parser() -> argparse.ArgumentParser:
 
     multiview_edit = model_commands_3d.add_parser("multiview-edit", help="按视角用文字修改四视图并下载四张视图")
     multiview_edit.add_argument(
-        "--source", "--from-task", dest="from_task", help=source_help.format("四视图或四视图修改") + "；不接受本地文件",
+        "--source", "--from-task", dest="from_task", help=source_help.format("四视图生成") + "；不接受本地文件",
     )
     multiview_edit.add_argument("--file", help="不支持：四视图修改只接受 Asynx 四视图任务")
     multiview_edit.add_argument(

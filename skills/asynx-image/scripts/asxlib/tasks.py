@@ -308,7 +308,7 @@ def _model_source_task_id(identifier: str, task_type: str) -> str:
 
 # Follow-ups whose source exists only inside the service: no local file can stand in.
 _TASK_ONLY_SOURCES = {
-    "model.retarget": "骨骼绑定", "model.complete": "部件分割", "model.multiview_edit": "四视图或四视图修改",
+    "model.retarget": "骨骼绑定", "model.complete": "部件分割", "model.multiview_edit": "四视图生成",
 }
 
 
@@ -1421,7 +1421,7 @@ def run_submission(
         try:
             return quote_payload(client, body), 0
         except AsxError as exc:
-            explain_unpriced_option(exc)
+            explain_unpriced_option(exc, quote=True)
             raise
     if not args.idempotency_key:
         _refuse_unconfirmed_twin(client, body, task_type.removeprefix("image."))
