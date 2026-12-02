@@ -49,7 +49,7 @@ from .models3d import (
     body_from_model_args,
     body_from_model_followup_args,
     body_from_model_image_args,
-    explain_unpriced_option,
+    explain_unpriced,
     model_file_source,
     priced_options,
     request_units,
@@ -1226,13 +1226,19 @@ def _surcharge_breakdown(body: dict[str, Any], pricing: Any) -> dict[str, Any]:
     """Which priced options a 3D quote includes and what each adds, read from the model's price.
 
     The service prices the request as a whole; this names the parts so a person
-    can see what an option costs and drop it. A model that leaves an option out
-    of its price refuses the quote instead (``model_option_not_priced``).
+    can see what an option costs and drop it. A ``per_operation`` model prices
+    each task type on its own, under ``operations[task_type]``. A model that
+    leaves an option out of its price refuses the quote instead
+    (``model_option_not_priced``), and one that leaves the operation out refuses
+    it too (``model_operation_not_priced``).
     """
     task_type = str(body.get("task_type") or "")
     task_input = body.get("input") if isinstance(body.get("input"), dict) else {}
     if not task_type.startswith("model."):
         return {}
+    if isinstance(pricing, dict) and pricing.get("mode") == "per_operation":
+        operations = pricing.get("operations")
+        pricing = operations.get(task_type) if isinstance(operations, dict) else None
     options = priced_options(task_type, task_input)
     units = request_units(task_input)
     prices = pricing.get("surcharges") if isinstance(pricing, dict) else None
@@ -1421,7 +1427,7 @@ def run_submission(
         try:
             return quote_payload(client, body), 0
         except AsxError as exc:
-            explain_unpriced_option(exc, quote=True)
+            explain_unpriced(exc, quote=True)
             raise
     if not args.idempotency_key:
         _refuse_unconfirmed_twin(client, body, task_type.removeprefix("image."))
@@ -1467,7 +1473,7 @@ def run_submission(
     except AsxError as exc:
         # While the earlier attempt may still arrive, a refusal of this one settles nothing.
         exc.replayed = exc.replayed or in_flight
-        explain_unpriced_option(exc)
+        explain_unpriced(exc)
         _record_submit_error(local_id, exc)
         if exc.details is None:
             exc.details = {}

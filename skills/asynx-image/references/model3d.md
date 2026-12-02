@@ -78,7 +78,12 @@ python3 "<skill-dir>/scripts/asynx.py" model splat --image "/absolute/path/room.
 
 ## 选项加价
 
-3D 模型按次计价，部分选项在单价之上另加价，加价金额由服务方为每个模型分别配置，没有固定价格：
+3D 模型按次计价，部分选项在单价之上另加价，单价与加价由服务方为每个模型分别配置，没有固定价格。模型目录（`models --modality model`）的 `pricing` 有两种形式：
+
+- `mode: per_request`（通常是生成模型）：`amount` 为单价，`surcharges` 为各选项加价。
+- `mode: per_operation`（通常是工具条目）：按操作分别定价，`operations.<task_type>.amount` 为该操作的单价，`operations.<task_type>.surcharges` 为该操作下各选项的加价，例如 `operations["model.texture"]`。
+
+可加价的选项：
 
 | 选项（`surcharges` 中的名称） | 触发方式 |
 | --- | --- |
@@ -91,15 +96,20 @@ python3 "<skill-dir>/scripts/asynx.py" model splat --image "/absolute/path/room.
 | `convert_advanced` | `model convert` 带任一高级转换参数 |
 | `ai_completion` | `model complete` 使用 `ai` 补全（默认） |
 
-费用 =（单价 + 所选选项的加价之和）×次数；次数为动画个数、修改的视角个数，其余为 1。模型目录（`models --modality model`）的 `pricing.surcharges` 列出各模型为哪些选项定价，金额为 `0` 表示免费提供。
+费用 =（该操作的单价 + 所选选项的加价之和）×次数；次数为动画个数、修改的视角个数，其余为 1。加价金额为 `0` 表示免费提供。
 
-加 `--quote` 报价时，`quote` 中的 `base_amount` 为单价，`options` 为请求包含的加价选项，`surcharges` 为各选项的加价，`request_units` 为大于 1 时的次数，`amount_per_task` 为服务计算的总价，以服务为准。
+加 `--quote` 报价时，`quote` 中的 `base_amount` 为本次操作的单价，`options` 为请求包含的加价选项，`surcharges` 为各选项的加价，`request_units` 为大于 1 时的次数，`amount_per_task` 为服务计算的总价，以服务为准。
 
-所选模型没有为某个选项定价时，提交或报价被拒绝，返回 `model_option_not_priced`（`details.option` 为选项名，`task_created: false`，未创建任务、未扣费）。向用户说明哪项选项不可用，由用户决定：去掉对应参数后重新提交，或在 `pricing.surcharges` 列出该选项的模型中选一个，通过 `--model` 指定。不要原样重试。
+所选模型没有为某个选项定价时，提交或报价被拒绝，返回 `model_option_not_priced`（`details.option` 为选项名，`task_created: false`，未创建任务、未扣费）。向用户说明哪项选项不可用，由用户决定：去掉对应参数后重新提交，或选一个为该选项定价的模型（`pricing.surcharges` 或 `pricing.operations.<task_type>.surcharges` 列出该选项），通过 `--model` 指定。不要原样重试。
+
+模型提供某项操作、但 `operations` 中没有该操作的价格时，提交或报价被拒绝，返回 `model_operation_not_priced`（`details.operation` 为操作的 task_type，`task_created: false`，未创建任务、未扣费）。这是服务配置缺口，修改参数或去掉选项都无法解决：告诉用户该功能暂未开放计费，请联系服务支持；不要重试，也不要建议去掉选项。
 
 ## 模型选择
 
-3D 模型名称由服务方配置，脚本没有内置默认名称。生成、绑定检查与骨骼绑定、动画、格式转换通常是不同的模型条目，每个条目的 `task_types` 列出它提供的操作（`model.generate`、`model.rig_check`、`model.rig`、`model.retarget`、`model.convert`、`model.texture`、`model.retopology`、`model.uv`、`model.segment`、`model.complete`、`model.multiview`、`model.multiview_edit`、`model.splat`）。同一操作的不同模型在效果、可用选项与价格上可能不同。
+3D 模型名称由服务方配置，脚本没有内置默认名称。每个条目的 `task_types` 列出它提供的操作（`model.generate`、`model.rig_check`、`model.rig`、`model.retarget`、`model.convert`、`model.texture`、`model.retopology`、`model.uv`、`model.segment`、`model.complete`、`model.multiview`、`model.multiview_edit`、`model.splat`）。
+
+- 生成（`model generate`）通常有多个模型条目可选，在效果、可用选项与价格上不同，按用户需要在提供 `model.generate` 的条目中选择。
+- 其余操作通常由一个工具条目统一提供（`task_types` 列出全部这些操作），按操作分别定价（`per_operation`），通常无需 `--model`。
 
 每条命令按自己的操作挑选模型：账户只有一个提供该操作的 3D 模型时可省略 `--model`；有多个时命令会停止并列出名称（`model_required`），由用户选定后通过 `--model` 传入；没有时返回 `no_compatible_model`，说明当前账户未开通该操作。查看可用模型、各自提供的操作及价格：
 

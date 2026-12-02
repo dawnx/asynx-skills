@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "skills/asynx-image/scripts")
 import test_cli_e2e as image_e2e
 from asxlib import cli, models3d, state, uploads
 from asxlib.errors import AsxError
-from mock_asynx_server import FBX, GLB, MODEL_3D, MODEL_ZIP, MODELS_3D, PNG, SPLAT, _model3d
+from mock_asynx_server import FBX, GLB, MODEL_3D, MODEL_TOOLS, MODEL_ZIP, MODELS_3D, PNG, SPLAT
 from test_audit_regressions import FakeClient
 
 GLB_OUTPUT = {"formats": ["glb"]}
@@ -138,11 +138,11 @@ class ModelFollowUpBodyTests(unittest.TestCase):
         self.finished("rig", "model.rig")
         generated, rigged = {"task_id": "task_generate"}, {"task_id": "task_rig"}
         self.assertEqual(self.sent("rig-check", "--from-task", "local_generate"), {
-            "task_type": "model.rig_check", "model": "tripo-rig", "input": {"source": generated},
+            "task_type": "model.rig_check", "model": "tripo-tools", "input": {"source": generated},
         })
         self.assertEqual(
             self.sent("rig", "--from-task", "local_generate", "--rig-type", "biped", "--skeleton", "mixamo"),
-            {"task_type": "model.rig", "model": "tripo-rig", "input": {
+            {"task_type": "model.rig", "model": "tripo-tools", "input": {
                 "source": generated, "rig": {"type": "biped", "skeleton_profile": "mixamo"},
                 "output": {"formats": ["glb"]},
             }},
@@ -153,7 +153,7 @@ class ModelFollowUpBodyTests(unittest.TestCase):
             {"source": generated, "output": {"formats": ["fbx"]}},
         )
         self.assertEqual(self.sent("animate", "--from-task", "local_rig", "--animation", "preset:walk"), {
-            "task_type": "model.retarget", "model": "tripo-animate", "input": {
+            "task_type": "model.retarget", "model": "tripo-tools", "input": {
                 "source": rigged, "animations": ["preset:walk"], "output": {"formats": ["glb"]},
             },
         })
@@ -166,7 +166,7 @@ class ModelFollowUpBodyTests(unittest.TestCase):
             ["preset:walk", "preset:hurt", "preset:slash"],
         )
         self.assertEqual(self.sent("convert", "--from-task", "local_rig", "--format", "fbx"), {
-            "task_type": "model.convert", "model": "tripo-convert", "input": {
+            "task_type": "model.convert", "model": "tripo-tools", "input": {
                 "source": rigged, "output": {"formats": ["fbx"]},
             },
         })
@@ -213,11 +213,6 @@ class ModelOperationBodyTests(unittest.TestCase):
 
     def setUp(self):
         ModelFollowUpBodyTests.setUp(self)
-        self.client.catalog = [
-            *MODELS_3D, _model3d("tripo-texture", "model.texture"),
-            _model3d("tripo-retopology", "model.retopology"), _model3d("tripo-uv", "model.uv"),
-            _model3d("tripo-segment", "model.segment"), _model3d("tripo-complete", "model.complete"),
-        ]
 
     def test_generate_options_and_multiview_mode_map_to_public_fields_only(self):
         sent = self.sent(
@@ -246,7 +241,7 @@ class ModelOperationBodyTests(unittest.TestCase):
         self.assertEqual(self.sent(
             "texture", "--source", "local_generate", "--prompt", "青铜质感", "--texture-quality", "detailed",
             "--part", "lid",
-        ), {"task_type": "model.texture", "model": "tripo-texture", "input": {
+        ), {"task_type": "model.texture", "model": "tripo-tools", "input": {
             "source": generated, "texture": {"prompt": "青铜质感", "quality": "detailed"},
             "part_names": ["lid"], "output": GLB_OUTPUT,
         }})
@@ -263,7 +258,7 @@ class ModelOperationBodyTests(unittest.TestCase):
         })
         self.assertEqual(
             self.sent("multiview-edit", "--source", "local_views", "--edit", "front=戴上帽子", "--edit", "back=加背包"),
-            {"task_type": "model.multiview_edit", "model": "tripo-multiview-edit", "input": {
+            {"task_type": "model.multiview_edit", "model": "tripo-tools", "input": {
                 "source": {"task_id": "task_views"},
                 "edits": [{"view": "front", "prompt": "戴上帽子"}, {"view": "back", "prompt": "加背包"}],
             }},
@@ -327,6 +322,41 @@ class ModelOperationBodyTests(unittest.TestCase):
         self.assertEqual(quoted["quote"]["base_amount"], "0.30")
         self.assertEqual(self.client.submitted, [])
 
+    def test_quote_of_a_tool_reads_the_price_of_its_own_operation(self):
+        # A per_operation entry has no top-level amount: reading it would show no base
+        # price, or another operation's, beside a service total that disagrees.
+        self.finished("generate", "model.generate")
+        self.client.quote = lambda body: (
+            {"model": "tripo-tools", "charge_amount": "1.40", "pricing": MODEL_TOOLS["pricing"]}, "quote",
+        )
+        args = cli.parser().parse_args([
+            "model", "texture", "--source", "local_generate", "--texture-quality", "detailed", "--quote",
+        ])
+        with patch.object(cli, "_client", return_value=self.client):
+            quoted, _code = cli.execute(args)
+        self.assertEqual(quoted["quote"]["model"], "tripo-tools")
+        self.assertEqual(quoted["quote"]["base_amount"], "0.70")
+        self.assertEqual(quoted["quote"]["surcharges"], {"texture_hd": "0.70"})
+        self.assertEqual(self.client.submitted, [])
+
+    def test_an_unpriced_operation_sends_the_user_to_support_instead_of_a_retry(self):
+        # No change to the request can help; suggesting one would only buy a second refusal.
+        def refuse(body, key):
+            raise AsxError(
+                "所选模型尚未为这项功能开放计费，暂不可用；请联系服务支持。", code="model_operation_not_priced",
+                http_status=422, details={"operation": "model.uv"}, task_created=False, next_step="contact_support",
+            )
+        self.finished("generate", "model.generate")
+        self.client.submit = refuse
+        with self.assertRaises(AsxError) as caught:
+            self.sent("uv", "--source", "local_generate")
+        error = caught.exception.payload()["error"]
+        self.assertEqual((error["task_created"], error["next_step"]), (False, "contact_support"))
+        self.assertIn("UV 展开", error["message"])
+        self.assertIn("联系服务支持", error["message"])
+        self.assertNotIn("重新提交", error["message"])
+        self.assertNotIn("next_action_args", error["details"])
+
     def test_an_unpriced_option_says_how_to_proceed_without_a_retry_of_the_same_request(self):
         def refuse(body, key):
             raise AsxError(
@@ -350,7 +380,7 @@ class ModelOperationBodyTests(unittest.TestCase):
             details={"option": "geometry_detailed"}, task_created=False, next_step="change_request",
         )
         error.replayed = True
-        models3d.explain_unpriced_option(error)
+        models3d.explain_unpriced(error)
         payload = error.payload()["error"]
         self.assertNotIn("task_created", payload)
         self.assertIn("task recover", payload["message"])

@@ -49,27 +49,36 @@ def _archive() -> bytes:
 MODEL_ZIP = _archive()
 
 
-def _model3d(name: str, *task_types: str) -> dict[str, Any]:
+def _model3d(name: str, *task_types: str, pricing: dict[str, Any] | None = None) -> dict[str, Any]:
     return {
         "name": name,
         "modality": "model",
         "task_types": list(task_types),
         "capabilities": {"task_types": list(task_types)},
-        "pricing": {"mode": "per_request", "amount": "0.20000000", "currency": "USD"},
+        "pricing": pricing or {"mode": "per_request", "amount": "0.20000000", "currency": "USD"},
     }
 
 
 MODEL_3D = _model3d("tripo-h3.1", "model.generate")
-# Operators publish the follow-up operations as separate catalog entries.
-MODELS_3D = [
-    MODEL_3D,
-    _model3d("tripo-rig", "model.rig_check", "model.rig"),
-    _model3d("tripo-animate", "model.retarget"),
-    _model3d("tripo-convert", "model.convert"),
-    _model3d("tripo-multiview", "model.multiview"),
-    _model3d("tripo-multiview-edit", "model.multiview_edit"),
-    _model3d("tripo-splat", "model.splat"),
-]
+# Every operation other than generation, as the one tools entry publishes them.
+MODEL_TOOL_TASK_TYPES = (
+    "model.convert", "model.rig_check", "model.rig", "model.retarget", "model.texture",
+    "model.retopology", "model.uv", "model.segment", "model.complete", "model.multiview",
+    "model.multiview_edit", "model.splat",
+)
+# The tools entry prices each operation on its own.
+MODEL_TOOLS = _model3d("tripo-tools", *MODEL_TOOL_TASK_TYPES, pricing={
+    "mode": "per_operation", "currency": "USD",
+    "operations": {
+        task_type: {"amount": "0.20"} for task_type in MODEL_TOOL_TASK_TYPES
+    } | {
+        "model.texture": {"amount": "0.70", "surcharges": {"texture_hd": "0.70", "texture_8k": "1.40"}},
+        "model.retopology": {"amount": "2.45", "surcharges": {"quad": "0.35"}},
+        "model.retarget": {"amount": "0.70"},
+    },
+})
+# Generation is its own entry; the other operations share the tools entry.
+MODELS_3D = [MODEL_3D, MODEL_TOOLS]
 
 
 def _model_file(task: dict[str, Any]) -> tuple[bytes, str]:

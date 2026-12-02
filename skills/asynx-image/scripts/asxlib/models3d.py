@@ -82,7 +82,7 @@ COMPLETION_MODES = ("ai", "quick_cap")
 CONVERT_TEXTURE_FORMATS = ("jpeg", "png", "webp", "bmp", "tiff", "tga", "exr", "hdr", "dpx")
 MAX_PART_NAMES = 64
 MAX_PART_NAME_CHARACTERS = 128
-# The options a model may price on top of its per-request amount, and the flags
+# The options a model may price on top of an operation's amount, and the flags
 # that request each one; a model that lists none of them charges its base price.
 PRICED_OPTION_FLAGS = {
     "texture_hd": "--texture-quality detailed",
@@ -111,8 +111,8 @@ def resolve_model3d(
 ) -> tuple[str, str | None]:
     """Pick the catalog entry for one 3D operation without a built-in default.
 
-    Names are operator-defined, and generation, rigging, animation and conversion
-    are usually published as separate entries.
+    Names are operator-defined. Generation is usually offered by several entries;
+    the other operations are usually served together by one tools entry.
     """
     scope = getattr(client, "cache_scope", None)
     models = _cached_models(client.base_url, scope=scope)
@@ -590,16 +590,37 @@ def request_units(task_input: dict[str, Any]) -> int:
     return 1
 
 
-def explain_unpriced_option(error: AsxError, *, quote: bool = False) -> None:
-    """Say how to get past model_option_not_priced: another model, or without the option.
+def explain_unpriced(error: AsxError, *, quote: bool = False) -> None:
+    """Say how to get past a price the model lacks: an unpriced option or operation.
+
+    ``model_option_not_priced``: another model, or the request without the option.
+    ``model_operation_not_priced``: no change to the request helps; the service
+    has to price the operation, so the person contacts support instead of retrying.
 
     A quote never creates a task. A submission does unless the service said it did
     not: while an earlier attempt under the same key is unanswered, this refusal
     settles nothing, so the caller must recover that attempt, not resubmit.
     """
-    if error.code != "model_option_not_priced":
+    if error.code not in {"model_option_not_priced", "model_operation_not_priced"}:
         return
     details = error.details if isinstance(error.details, dict) else {}
+    if error.code == "model_operation_not_priced":
+        operation = details.get("operation")
+        name = MODEL_OPERATION_NAMES.get(operation) if isinstance(operation, str) else None
+        if not quote and not error.submission_rejected:
+            error.message = (
+                f"{error.message.rstrip('。')}。此前的同一提交尚未确认，可能已被受理；"
+                "请先运行 task recover 确认原提交，不要重新提交。"
+            )
+            error.details = details
+            return
+        # The meaning is fixed, so the whole answer is said here instead of appended.
+        error.message = (
+            f"当前账户的 3D 模型尚未为{name or '这项功能'}开放计费，暂不可用；任务未创建、未扣费。"
+            "这是服务配置问题，修改参数、更换选项或重试都无法解决，请联系服务支持开通后再使用。"
+        )
+        error.details = details
+        return
     option = details.get("option")
     flag = PRICED_OPTION_FLAGS.get(option) if isinstance(option, str) else None
     removal = f"去掉 {flag}" if flag else "去掉该选项"
@@ -614,7 +635,8 @@ def explain_unpriced_option(error: AsxError, *, quote: bool = False) -> None:
         return
     error.message = (
         f"{error.message.rstrip('。')}。任务未创建、未扣费。可以{removal}后重新提交，"
-        "或运行 models --modality model，在 pricing.surcharges 中列出该选项的模型里选一个，通过 --model 指定。"
+        "或运行 models --modality model，选一个为该选项定价的模型（按次计价看 pricing.surcharges，"
+        "按操作计价看 pricing.operations.<操作>.surcharges），通过 --model 指定。"
     )
     details.setdefault("next_action_args", _LIST_MODELS_ARGS)
     if flag:
