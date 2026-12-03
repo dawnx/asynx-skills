@@ -15,10 +15,10 @@ from typing import Any, cast
 from unittest.mock import patch
 
 ROOT = Path(__file__).parents[1]
-SCRIPTS = ROOT / "skills" / "asynx-image" / "scripts"
+SCRIPTS = ROOT / "skills" / "asynx" / "scripts"
 CLI = SCRIPTS / "asynx.py"
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(SCRIPTS.parent / "runtime"))
 
 from asxlib import cli, config
 from asxlib.errors import AsxError
@@ -215,7 +215,7 @@ class ConfigurationCLITestCase(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
             # Two channels can each hold a copy; both read the one user-level file.
-            copies = [home / name / "asynx-image" for name in ("first", "second")]
+            copies = [home / name / "asynx" for name in ("first", "second")]
             for copy in copies:
                 shutil.copytree(
                     SCRIPTS.parent, copy, ignore=shutil.ignore_patterns("__pycache__")
@@ -229,7 +229,7 @@ class ConfigurationCLITestCase(unittest.TestCase):
                     "-c",
                     (
                         "import sys;"
-                        f"sys.path.insert(0, {str(SCRIPTS)!r});"
+                        f"sys.path.insert(0, {str(SCRIPTS.parent / "runtime")!r});"
                         "from asxlib.config import save_config;"
                         f"save_config({secret!r}, 'https://asynx.llmapi.site/api')"
                     ),
@@ -317,7 +317,7 @@ class ConfigurationCLITestCase(unittest.TestCase):
             self.assertEqual(payload["base_url"], "<invalid>")
             self.assertNotIn(secret, json.dumps(payload))
 
-    def test_missing_key_error_includes_config_path_and_absolute_configure_command(self) -> None:
+    def test_missing_credentials_lead_to_browser_login(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
             environment = isolated_environment(home)
@@ -326,17 +326,9 @@ class ConfigurationCLITestCase(unittest.TestCase):
             self.assertEqual(result.returncode, 2, result.stderr)
             error = cast(dict[str, Any], payload["error"])
             details = cast(dict[str, Any], error["details"])
-            canonical = (
-                home / "AppData" / "Roaming" / "Asynx" / "config.json"
-                if os.name == "nt"
-                else home / ".config" / "asynx" / "config.json"
-            ).resolve()
-            self.assertEqual(error["code"], "missing_api_key")
-            self.assertEqual(details["credential_source"], "none")
-            self.assertEqual(Path(details["config_path"]).resolve(), canonical)
-            self.assertIn(str(CLI.resolve()), details["configure_command"])
-            self.assertIn(details["config_path"], error["message"])
-            self.assertIn(details["configure_command"], error["message"])
+            self.assertEqual(error["code"], "login_required")
+            self.assertEqual(details["next_action_args"], ["login"])
+            self.assertIn("浏览器", error["message"])
 
     def test_noninteractive_configure_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

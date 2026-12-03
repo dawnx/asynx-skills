@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from .config import config_status, configure_command, state_path
+from .config import config_status, runtime_command, state_path
 from .constants import VERSION
 from .errors import AsxError
 
@@ -105,11 +105,12 @@ def setup() -> dict[str, Any]:
         installed = True
     status = config_status()
     ready = status["configured"] and status["key_valid"]
-    command = configure_command()
+    command = runtime_command("login")
     return {
         "ok": True,
         "skill_version": VERSION,
-        "skill_path": str(Path(__file__).resolve().parents[2]),
+        "skill_path": str(Path(__file__).resolve().parents[2]) if (Path(__file__).resolve().parents[2] / "SKILL.md").is_file() else None,
+        "runtime_path": str(Path(__file__).resolve().parent),
         "python_executable": sys.executable,
         "pillow": {
             "available": True,
@@ -120,8 +121,9 @@ def setup() -> dict[str, Any]:
         "configured": ready,
         "credential_source": status["credential_source"],
         "config_path": status["config_path"],
-        "configure_command": command,
-        "message": "图片处理依赖已就绪，API Key 已配置，可以开始使用。"
+        "login_command": command,
+        "next_action_args": None if ready else ["login"],
+        "message": "图片处理依赖与登录状态已就绪，可以开始使用。"
         if ready
-        else f"图片处理依赖已就绪。尚未配置可用的 API Key，请在自己的终端运行以下命令输入密钥（请勿发送至对话）：{command}",
+        else "图片处理依赖已就绪，请运行 login，在浏览器登录并确认授权。",
     }

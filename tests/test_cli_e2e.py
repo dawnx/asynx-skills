@@ -16,7 +16,7 @@ from urllib.request import Request, urlopen
 from PIL import Image  # type: ignore[import-not-found]
 
 ROOT = Path(__file__).parents[1]
-CLI = ROOT / "skills" / "asynx-image" / "scripts" / "asynx.py"
+CLI = ROOT / "skills" / "asynx" / "scripts" / "asynx.py"
 SERVER = ROOT / "tests" / "mock_asynx_server.py"
 sys.path.insert(0, str(ROOT))
 
@@ -101,6 +101,26 @@ class CLIE2ETestCase(unittest.TestCase):
             if result["batch"]["status"] in {"completed", "canceled"}:
                 return result
         self.fail(f"批次未在预期轮询次数内完成：{result}")
+
+    def test_uploaded_file_and_public_request_share_idempotency_after_a_lost_reply(self) -> None:
+        source = self.temp_path / "reference.png"
+        source.write_bytes(VALID_PNG)
+        upload = self.run_cli("file", "upload", str(source), "--purpose", "vision")
+        body = {"task_type": "image.generate", "input": {
+            "prompt": "[断线测试] 原请求继续", "reference_images": [upload["file_id"]],
+            "quality": "custom-quality", "extra": {"new_field": False},
+        }}
+        request = self.temp_path / "request.json"
+        request.write_text(json.dumps(body), encoding="utf-8")
+        arguments = ("task", "submit", "--request-file", str(request), "--idempotency-key", "public-request-001", "--detach")
+        first = self.run_cli(*arguments)
+        second = self.run_cli(*arguments)
+        self.assertEqual(first["task_id"], second["task_id"])
+        task = self.run_cli("history", "--limit", "1")["tasks"][0]
+        self.assertEqual(task["input"], body["input"])
+        with urlopen(f"{self.base_url}/__mock__/stats", timeout=5) as response:
+            stats = json.load(response)["data"]
+        self.assertEqual((stats["tasks"], stats["uploads"]), (1, 1))
 
     def test_keep_reference_original_reaches_submission(self) -> None:
         source = self.temp_path / "source.png"

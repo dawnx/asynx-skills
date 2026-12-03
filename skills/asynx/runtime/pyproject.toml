@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "asynx-runtime"
+dynamic = ["version"]
+description = "Asynx task client, recoverable CLI and local media runtime"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "dawnx"}]
+
+[project.optional-dependencies]
+images = ["Pillow>=10.2,<13"]
+
+[project.scripts]
+asynx = "asxlib.entrypoint:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "asxlib.constants.VERSION"}
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["asxlib*"]
+
+[tool.setuptools.package-data]
+asxlib = ["contracts/*.json"]

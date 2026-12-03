@@ -4,18 +4,18 @@
 
 ## 安装
 
-运行环境要求 Python 3.10+。生成图片、视频或 3D 模型须配置 [LLMAPI API Key](https://llmapi.site/api-keys)；仅使用本地图片处理功能时无需配置密钥。
+运行环境要求 Python 3.10+。生成图片、视频或 3D 模型通过浏览器登录 LLMAPI 并确认授权；仅使用本地图片处理功能时无需登录。普通用户不需要配置 MCP 或复制 API Key。
 
 ### Claude Code
 
-本仓库是一个插件市场，提供 `asynx` 插件。在 Claude Code 会话中依次输入：
+本仓库同时提供可独立安装的 Python runtime 和一个插件市场，提供 `asynx` 插件。在 Claude Code 会话中依次输入：
 
 ```text
 /plugin marketplace add dawnx/asynx-skills
 /plugin install asynx@asynx-skills
 ```
 
-安装后 Skill 以 `/asynx:asynx-image` 调用。
+安装后 Skill 以 `/asynx:asynx` 调用。
 
 ### Codex 与其他 Agent
 
@@ -25,15 +25,15 @@
 npx skills add dawnx/asynx-skills -g
 ```
 
-命令会列出本机检测到的 Agent 供选择，也可用 `-a codex` 直接指定。`-g` 安装到用户目录，所有项目可用（Codex 为 `~/.agents/skills/asynx-image`）；省略 `-g` 时安装到当前项目（Codex 为项目内的 `.agents/skills/asynx-image`）。各 Agent 的目录见该工具的 [Agent 列表](https://github.com/vercel-labs/skills/blob/main/docs/agents.md)。
+命令会列出本机检测到的 Agent 供选择，也可用 `-a codex` 直接指定。`-g` 安装到用户目录，所有项目可用（Codex 为 `~/.agents/skills/asynx`）；省略 `-g` 时安装到当前项目（Codex 为项目内的 `.agents/skills/asynx`）。各 Agent 的目录见该工具的 [Agent 列表](https://github.com/vercel-labs/skills/blob/main/docs/agents.md)。
 
 ### 手动安装
 
-不使用以上工具时，将本仓库的 `skills/asynx-image` 整个目录复制到 Agent 的 Skill 目录（例如 `~/.agents/skills/asynx-image`），具体位置以该 Agent 的说明为准。更新时用新版目录替换，卸载时移除该目录。
+不使用以上工具时，将本仓库的 `skills/asynx` 整个目录复制到 Agent 的 Skill 目录（例如 `~/.agents/skills/asynx`），具体位置以该 Agent 的说明为准。更新时用新版目录替换，卸载时移除该目录。
 
 ### 完成设置
 
-安装后回到 Agent 对话，要求“设置 Asynx”。Agent 会检查并安装图片处理依赖 Pillow（装在用户目录中，不随 Skill 更新丢失），然后给出一条配置密钥的命令。在自己的终端运行该命令并输入 API Key，密钥不经过对话。详见[配置与维护](skills/asynx-image/references/setup.md)。
+安装后回到 Agent 对话，要求“设置 Asynx”。Agent 准备图片处理依赖并打开浏览器授权页。你只需登录账户，核对所选 Asynx 分组和 Key，再点确认授权；没有可用 Key 时可在确认时创建。授权完成后回到对话，Agent 继续工作。详见[登录与维护](skills/asynx/references/setup.md)。
 
 ## 开始使用
 
@@ -52,7 +52,7 @@ npx skills add dawnx/asynx-skills -g
 - “继续上次的任务，完成后把结果给我。”
 - “把这张图片裁成正方形，再转成 WebP。”
 
-也可直接要求 Agent“使用 Asynx 生成图片”。快捷调用方式因 Agent 与安装方式而异：Codex 输入 `$asynx-image`；Claude Code 通过插件安装时输入 `/asynx:asynx-image`，通过 `skills` 工具或手动安装时输入 `/asynx-image`。安装后若未出现，请重新打开会话或刷新 Skill 列表。
+也可直接要求 Agent“使用 Asynx 生成图片”。快捷调用方式因 Agent 与安装方式而异：Codex 输入 `$asynx`；Claude Code 通过插件安装时输入 `/asynx:asynx`，通过 `skills` 工具或手动安装时输入 `/asynx`。安装后若未出现，请重新打开会话或刷新 Skill 列表。
 
 单个任务默认等待完成后交付文件；需要稍后查看时，可要求“先提交”。批量任务支持查询进度、暂停与继续；离开对话后，已提交的任务继续生成，剩余项目可在返回后由 Agent 继续提交。
 
@@ -62,51 +62,73 @@ npx skills add dawnx/asynx-skills -g
 
 可直接描述用途、画幅或像素尺寸；未指定画幅时由 Agent 按用途选择（用途不明确时为 3:2），分辨率档位使用服务默认设置。指定尺寸不被支持时会给出提示，不会擅自修改后重新生成；实际尺寸以结果文件为准。
 
-也可生成 SVG 矢量图和 GIF 动画，交付原始文件。未指定模型时由服务选用默认模型（普通图片、SVG/GIF 和视频各有默认值，可在管理后台调整）；明确指定模型时保留用户选择。更多用法见[高级图片参数](skills/asynx-image/references/operations.md#高级图片参数与结果格式)。
+也可生成 SVG 矢量图和 GIF 动画，交付原始文件。未指定模型时由服务选用默认模型（普通图片、SVG/GIF 和视频各有默认值，可在管理后台调整）；明确指定模型时保留用户选择。更多用法见[高级图片参数](skills/asynx/references/operations.md#高级图片参数与结果格式)。
 
-视频支持指定时长、画幅与分辨率，对白、音效或配乐要求可直接写入描述。支持图片与首尾帧输入；视频、音频参考须提供 URL。参数详情见[视频操作](skills/asynx-image/references/video.md)。
+视频支持指定时长、画幅与分辨率，对白、音效或配乐要求可直接写入描述。支持图片与首尾帧输入；视频、音频参考须提供 URL。参数详情见[视频操作](skills/asynx/references/video.md)。
 
-3D 模型可由文字描述或单张图片生成，交付 GLB 文件及预览图，可指定面数上限以及是否生成贴图与 PBR 材质。已生成的模型可检查能否绑定骨骼，再绑定骨骼、套用动画，或转换为 glTF、FBX、USDZ、OBJ、STL、3MF；一个动画任务可同时套用最多 5 个动作、按动作个数计费；骨骼绑定、动画与每次转换均为单独计费的任务。也可重新贴图、重拓扑减面、展开 UV、分割与补全部件，按前左后右四张视角图生成模型，或由一张图生成四视图（可按视角用文字修改，按修改的视角数计费）与 `.splat` 高斯泼溅文件。贴图高清/8K、几何精细、四边面、低多边形、分部件、高级转换与 AI 补全等选项可能在单价之上加价，加价由服务方按模型配置，报价会列出各项加价；所选模型未给某选项定价时提交会被拒绝且不扣费，可去掉该选项或换模型。同一操作有多个可用 3D 模型时须指定模型。参数详情见[3D 模型操作](skills/asynx-image/references/model3d.md)。
+3D 模型可由文字描述或单张图片生成，交付 GLB 文件及预览图，可指定面数上限以及是否生成贴图与 PBR 材质。已生成的模型可检查能否绑定骨骼，再绑定骨骼、套用动画，或转换为 glTF、FBX、USDZ、OBJ、STL、3MF；一个动画任务可同时套用最多 5 个动作、按动作个数计费；骨骼绑定、动画与每次转换均为单独计费的任务。也可重新贴图、重拓扑减面、展开 UV、分割与补全部件，按前左后右四张视角图生成模型，或由一张图生成四视图（可按视角用文字修改，按修改的视角数计费）与 `.splat` 高斯泼溅文件。贴图高清/8K、几何精细、四边面、低多边形、分部件、高级转换与 AI 补全等选项可能在单价之上加价，加价由服务方按模型配置，报价会列出各项加价；所选模型未给某选项定价时提交会被拒绝且不扣费，可去掉该选项或换模型。同一操作有多个可用 3D 模型时须指定模型。参数详情见[3D 模型操作](skills/asynx/references/model3d.md)。
 
 等待中断或下载失败时，可继续获取原结果，无需重新生成。提交被服务拒绝时会明确说明任务未创建、未扣费，以及需要调整参数、处理账户还是稍后再试。提交过程中断、不确定是否成功时，Agent 会先向服务查询原任务，不会重复提交。取消已开始的任务仍可能产生费用。
 
-结果默认保存在当前目录的 `generated-images` 下，按日期与描述命名子目录；可在[配置与维护](skills/asynx-image/references/setup.md#本机数据与保存目录)中设置固定的保存目录，或清理本机任务记录与参考图暂存文件（不删除已生成的文件）。
+结果默认保存在当前目录的 `generated-images` 下，按日期与描述命名子目录；可在[配置与维护](skills/asynx/references/setup.md#本机数据与保存目录)中设置固定的保存目录，或清理本机任务记录与参考图暂存文件（不删除已生成的文件）。
 
-## 密钥与配置
+## 登录与账户
 
-密钥保存在本机用户目录，多处安装共用同一份配置：
+要求 Agent“登录 Asynx”即可打开授权页，“检查 Asynx 连接”可检查当前状态。登录凭据保存在本机用户目录，多处安装共用同一份：
 
 | 系统 | 配置文件 |
 | --- | --- |
 | macOS / Linux | `~/.config/asynx/config.json` |
 | Windows | `%APPDATA%\Asynx\config.json` |
 
-配置或更换密钥时，要求 Agent“设置 Asynx”，它会给出适用于本机安装位置的配置命令，形如：
-
-```bash
-python3 ~/.agents/skills/asynx-image/scripts/asynx.py configure
-```
-
-在自己的终端运行并输入密钥。Windows 命令、环境变量与连接排查见[配置与维护](skills/asynx-image/references/setup.md)。如遇问题，也可直接要求“检查 Asynx 配置”，无需将密钥发送给 Agent。
+新确认的连接默认长期有效，访问令牌自动刷新；既有带截止时间的连接保留原期限，重新授权后才获得长期连接。关联 Key 仍须有效。需要换账户时重新登录；要求“退出 Asynx”会清除本机浏览器凭据并尝试撤销连接，保留任务和已生成文件。也可在网站的 “个人资料 → [应用授权](https://llmapi.site/profile#authorizations)” 卡片撤销授权。开发者仍可使用 API Key；本地凭证、环境变量覆盖、自托管地址与远程无浏览器环境见[配置与维护](skills/asynx/references/setup.md)。
 
 ## 更新与卸载
 
-更新与卸载通过安装时使用的渠道完成，两者都保留密钥、任务记录、图片处理依赖与已生成文件。
+更新与卸载通过安装时使用的渠道完成，两者都保留登录凭据、任务记录、图片处理依赖与已生成文件。
 
 | 安装方式 | 更新 | 卸载 |
 | --- | --- | --- |
 | Claude Code 插件 | 会话中输入 `/plugin marketplace update asynx-skills` | 终端运行 `claude plugin uninstall asynx@asynx-skills` |
-| `skills` 工具 | `npx skills update asynx-image -g` | `npx skills remove asynx-image -g` |
-| 手动安装 | 用新版 `skills/asynx-image` 替换原目录 | 移除该目录 |
+| `skills` 工具 | `npx skills update asynx -g` | `npx skills remove asynx -g` |
+| 手动安装 | 用新版 `skills/asynx` 替换原目录 | 移除该目录 |
 
 安装到项目内的副本，去掉 `skills` 命令中的 `-g`。Claude Code 中可在 `/plugin` 的 Marketplaces 页为 `asynx-skills` 开启自动更新；更新后重新打开会话生效。
 
 ## 更多用法
 
-- [操作参考](skills/asynx-image/references/operations.md)：批量任务、本地图片工具、输入限制与中断恢复。
-- [视频操作](skills/asynx-image/references/video.md)：视频参数、参考素材与视频批次。
-- [3D 模型操作](skills/asynx-image/references/model3d.md)：文字或图片生成 GLB 模型，绑定检查、骨骼绑定、动画与格式转换，参数、交付与恢复。
-- [模型与提示词](skills/asynx-image/references/model-prompting.md)：复杂编辑、多参考图及图文排版的提示词建议。
-- [配置与维护](skills/asynx-image/references/setup.md)：依赖与密钥设置、自托管地址、诊断与更新。
+- [操作参考](skills/asynx/references/operations.md)：批量任务、本地图片工具、输入限制与中断恢复。
+- [视频操作](skills/asynx/references/video.md)：视频参数、参考素材与视频批次。
+- [3D 模型操作](skills/asynx/references/model3d.md)：文字或图片生成 GLB 模型，绑定检查、骨骼绑定、动画与格式转换，参数、交付与恢复。
+- [模型与提示词](skills/asynx/references/model-prompting.md)：复杂编辑、多参考图及图文排版的提示词建议。
+- [配置与维护](skills/asynx/references/setup.md)：浏览器登录、依赖设置、自托管地址、诊断与更新。
 
 需要接入自有工作流或工作台时，可调用公开 API 或封装脚本命令。任务应通过公开接口管理，请勿直接操作 Skill 的数据库；密钥交由可信后端或本地程序保管。
+
+
+## 共享 runtime 与旧安装迁移
+
+`skills/asynx/runtime/asxlib` 是唯一客户端实现；Skill 脚本仅加载它。复制完整 Skill 即可执行，不依赖尚未发布的包或相邻开发仓库。`python -m pip install ./skills/asynx/runtime` 可在虚拟环境安装 `asynx` 命令；正式发行同时提供 runtime wheel。独立包和 Skill 都沿用原配置、任务记录、Pillow 与缓存目录。
+
+从 `asynx-image` 升级须通过原渠道移除旧安装，再安装 `asynx`，不能只执行旧名称的 update。`skills` 用户运行 `npx skills remove asynx-image -g` 后再运行本页安装命令；Claude 插件更新后入口为 `/asynx:asynx`；手动安装替换 Skill 文件夹即可。**不要删除用户目录中的配置或状态。** 完整步骤与 Windows 命令见[迁移与独立安装](skills/asynx/references/setup.md#从-asynx-image-迁移)。这次布局改变尚须随新的正式发行发布，既有 v0.7.2 Tag 不包含新目录。
+
+Skill 独立完成浏览器登录、上传、任务与下载。Claude Code 插件包同时附带可选远程 MCP 配置，支持该配置的宿主自动加载服务地址，再由用户授权；单独安装 Skill 无需安装或配置 MCP。连接与凭证边界见 [MCP](skills/asynx/references/mcp.md)。通用 API 参数使用 `asynx task submit --request-file request.json`，保留同样的幂等、恢复与报价路径，见[通用请求](skills/asynx/references/requests.md)。
+
+## 维护固定契约
+
+网关发布目录须包含 `manifest.json`、`openapi.json` 和 `client-contract.json`。显式导入校验 SHA-256 与契约格式 1，并生成通用任务 envelope 及命令参考：
+
+```bash
+python3 scripts/import-contract.py /absolute/path/versioned-contract-bundle
+```
+
+提交审核导入后的版本与差异；构建、安装和普通命令不抓取 latest。测试直接读取 runtime 包内契约，避免维护第二份 fixture。具体模型能力与默认模型仍从当前账号的服务查询，不冻结在文档。
+
+集中验证命令：
+
+```bash
+python3 -m pip wheel --no-deps --wheel-dir /tmp/asynx-wheels ./skills/asynx/runtime
+ASYNX_TEST_WHEEL=/tmp/asynx-wheels/asynx_runtime-0.7.2-py3-none-any.whl python3 -m unittest discover -s tests -q
+```
+
+`ASYNX_TEST_WHEEL` 指向本次构建的明确 wheel；安装入口测试在临时环境实际安装该 wheel，验证 console/module/独立 Skill，未提供时只跳过 wheel 安装部分。

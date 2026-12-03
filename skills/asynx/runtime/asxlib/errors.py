@@ -34,7 +34,7 @@ def known_next_step(value: Any) -> str | None:
 def transport_message(http_status: int | None) -> str:
     """What to say when the answer carried no explanation of its own."""
     if http_status == 401:
-        return "身份验证未通过，请检查 API Key 并在终端重新配置。"
+        return "身份验证未通过，请检查当前登录状态或 API Key 配置。"
     if http_status == 403:
         return "当前账户无法执行该操作，请检查账户与密钥的使用范围，必要时联系服务支持。"
     if http_status == 404:

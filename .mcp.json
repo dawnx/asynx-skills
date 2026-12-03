@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "asynx": {
+      "type": "http",
+      "url": "https://asynx.llmapi.site/api/mcp"
+    }
+  }
+}

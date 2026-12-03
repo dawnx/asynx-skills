@@ -10,8 +10,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
-SCRIPTS = ROOT / "skills" / "asynx-image" / "scripts"
-sys.path.insert(0, str(SCRIPTS))
+SCRIPTS = ROOT / "skills" / "asynx" / "scripts"
+sys.path.insert(0, str(SCRIPTS.parent / "runtime"))
 
 from asxlib import state
 from asxlib.errors import AsxError

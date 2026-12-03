@@ -11,9 +11,9 @@ from pathlib import Path
 from PIL import Image  # type: ignore[import-not-found]
 
 ROOT = Path(__file__).parents[1]
-SCRIPTS = ROOT / "skills" / "asynx-image" / "scripts"
+SCRIPTS = ROOT / "skills" / "asynx" / "scripts"
 CLI = SCRIPTS / "asynx.py"
-sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(SCRIPTS.parent / "runtime"))
 
 from asxlib import local_images
 from asxlib.errors import AsxError

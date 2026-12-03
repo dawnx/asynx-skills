@@ -12,7 +12,7 @@ from .config import (
     config_status,
     configure,
     doctor,
-    load_credentials,
+    create_client,
 )
 from .constants import (
     DEFAULT_BATCH_SUBMISSIONS_PER_POLL,
@@ -255,6 +255,11 @@ def parser() -> argparse.ArgumentParser:
     commands = result.add_subparsers(dest="command", required=True)
     _add_local_image_commands(commands)
 
+    login_command = commands.add_parser("login", help="打开浏览器登录 Asynx，无需复制 API Key")
+    login_command.add_argument("--base-url", help="仅用于自托管服务")
+    login_command.add_argument("--timeout", type=float, default=300, help="最多等待授权的秒数（1–600）")
+    login_command.add_argument("--no-browser", action="store_true", help="输出登录链接，由用户在同一台电脑打开")
+    commands.add_parser("logout", help="退出浏览器登录并撤销授权，保留任务和文件")
     configure_command = commands.add_parser(
         "configure", help="在本机配置 API Key"
     )
@@ -263,7 +268,7 @@ def parser() -> argparse.ArgumentParser:
         help="自托管 Asynx 服务地址；使用公共服务时无需设置",
     )
     commands.add_parser(
-        "setup", help="安装图片处理依赖 Pillow，并给出配置 API Key 的命令；无需密钥"
+        "setup", help="安装图片处理依赖并检查登录状态"
     )
     config = commands.add_parser("config", help="查看本机 Asynx 配置")
     config_commands = config.add_subparsers(dest="config_command", required=True)
@@ -477,6 +482,13 @@ def parser() -> argparse.ArgumentParser:
 
     task = commands.add_parser("task", help="管理本机任务记录")
     task_commands = task.add_subparsers(dest="task_command", required=True)
+    task_submit = task_commands.add_parser("submit", help="提交公开 Task JSON；输入素材使用已上传 file_id 或 URL")
+    task_submit.add_argument("--request-file", required=True, help="公开 Task 请求 JSON 文件")
+    task_submit.add_argument("--output-dir", default=DEFAULT_OUTPUT_DIR, help=_OUTPUT_DIR_HELP)
+    task_submit.add_argument("--idempotency-key", help="原请求标识；重复使用会恢复原任务")
+    task_submit.add_argument("--quote", action="store_true", help=_QUOTE_HELP)
+    task_submit.add_argument("--detach", action="store_true", help="受理后返回任务 ID")
+    task_submit.add_argument("--max-wait", type=float, help=_MAX_WAIT_HELP)
     task_list = task_commands.add_parser("list", help="列出本机任务")
     task_list.add_argument("--status", help="按本机记录的状态筛选")
     task_list.add_argument("--limit", type=int, default=50, help="返回条数")
@@ -500,6 +512,15 @@ def parser() -> argparse.ArgumentParser:
         help="同时删除这些天之前已结束的任务与批次记录；省略时只清理不再需要的参考图暂存文件与过期的上传记录",
     )
     prune.add_argument("--dry-run", action="store_true", help="只统计将清理的内容，不做任何修改")
+
+    file_command = commands.add_parser("file", help="上传本地输入素材，供公开 Task 请求引用")
+    file_commands = file_command.add_subparsers(dest="file_command", required=True)
+    file_upload = file_commands.add_parser("upload", help="上传图片或 3D 模型，返回 file_id，不生成任务")
+    file_upload.add_argument("path", help="本地文件路径")
+    file_upload.add_argument("--purpose", choices=("vision", "model"), default="vision")
+    file_upload.add_argument("--keep-original", action="store_true", help="图片超限时报错，不自动缩小或编码")
+    contract = commands.add_parser("contract", help="查看运行时固定的 API 契约版本")
+    contract.add_subparsers(dest="contract_command", required=True).add_parser("status")
 
     asset = commands.add_parser("asset", help="查看本机结果文件")
     asset_commands = asset.add_subparsers(dest="asset_command", required=True)
@@ -543,11 +564,16 @@ def parser() -> argparse.ArgumentParser:
 
 
 def _client() -> AsynxClient:
-    api_key, base_url = load_credentials()
-    return AsynxClient(base_url, api_key)
+    return create_client()
 
 
 def execute(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
+    if args.command == "login":
+        from .oauth import login
+        return login(base_url=args.base_url, timeout=args.timeout, open_browser=not args.no_browser), 0
+    if args.command == "logout":
+        from .oauth import logout
+        return logout(), 0
     if args.command == "setup":
         from .dependencies import setup
 
@@ -567,7 +593,16 @@ def execute(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         from .maintenance import prune_state
 
         return prune_state(older_than_days=args.older_than_days, dry_run=args.dry_run), 0
+    if args.command == "contract":
+        from .contracts import contract_status
+        return contract_status(), 0
+    if args.command == "file":
+        from .requests import upload_file
+        return upload_file(_client(), args), 0
     if args.command == "task":
+        if args.task_command == "submit":
+            from .requests import submit_request
+            return submit_request(_client(), args)
         if args.task_command == "list":
             return local_tasks_payload(status=args.status, limit=args.limit), 0
         if args.task_command == "status":
@@ -643,7 +678,7 @@ def main() -> NoReturn:
             "操作未能完成。请保留任务 ID 并检查 Skill 版本，必要时联系服务支持；若任务已提交，请勿直接重复生成。", code="unexpected_error", exit_code=2
         ).payload(), 2
     if args is not None and args.command == "configure" and sys.stdout.isatty():
-        # configure is the one CLI interaction users perform themselves.
+        # Advanced API-key entry is performed by the user in their terminal.
         # Keep redirected stdout JSON for callers that consume its existing contract.
         if not payload.get("ok"):
             log(payload["error"]["message"])

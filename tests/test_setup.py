@@ -11,9 +11,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ROOT / "skills" / "asynx-image" / "scripts"
+SCRIPTS = ROOT / "skills" / "asynx" / "scripts"
 CLI = SCRIPTS / "asynx.py"
-sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(SCRIPTS.parent / "runtime"))
 
 from asxlib import dependencies, local_images, reference_media
 from asxlib.constants import VERSION
@@ -73,7 +73,7 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(result["pillow"]["version"], "11.0.0")
         self.assertTrue(result["pillow"]["installed_now"])
         self.assertTrue(result["configured"])
-        self.assertIn(str(CLI), result["configure_command"])
+        self.assertIn(str(CLI), result["login_command"])
         self.assertNotIn(self.secret, json.dumps(result))
 
     def test_importable_pillow_is_left_alone_and_a_missing_key_is_reported(self) -> None:
@@ -87,7 +87,7 @@ class SetupTests(unittest.TestCase):
         self.assertFalse(self.vendor.exists())
         self.assertFalse(result["pillow"]["installed_now"])
         self.assertFalse(result["configured"])
-        self.assertIn(result["configure_command"], result["message"])
+        self.assertEqual(result["next_action_args"], ["login"])
 
     def test_failed_installation_names_the_manual_command_and_hides_pip_output(self) -> None:
         cases = {

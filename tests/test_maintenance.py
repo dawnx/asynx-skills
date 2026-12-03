@@ -10,7 +10,7 @@ from typing import Any
 from unittest.mock import patch
 
 ROOT = Path(__file__).parents[1]
-sys.path.insert(0, str(ROOT / "skills" / "asynx-image" / "scripts"))
+sys.path.insert(0, str(ROOT / "skills" / "asynx" / "runtime"))
 
 from asxlib import maintenance, state, uploads
 from asxlib.errors import AsxError

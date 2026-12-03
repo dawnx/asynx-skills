@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 ROOT = Path(__file__).parents[1]
-sys.path.insert(0, str(ROOT / "skills" / "asynx-image" / "scripts"))
+sys.path.insert(0, str(ROOT / "skills" / "asynx" / "runtime"))
 
 from asxlib import AsxError, AsynxClient
 

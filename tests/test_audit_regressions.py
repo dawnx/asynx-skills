@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-sys.path.insert(0, str(Path(__file__).parents[1] / "skills/asynx-image/scripts"))
+sys.path.insert(0, str(Path(__file__).parents[1] / "skills/asynx/runtime"))
 
 from asxlib import batches, images, local_images, state, tasks
 from asxlib.errors import AsxError

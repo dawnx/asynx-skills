@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).parents[1] / "skills/asynx-image/scripts"))
+sys.path.insert(0, str(Path(__file__).parents[1] / "skills/asynx/runtime"))
 from asxlib import batches, tasks
 from asxlib.errors import AsxError
 from test_audit_regressions import FakeClient

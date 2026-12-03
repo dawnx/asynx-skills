@@ -106,6 +106,12 @@ def _api_error(status: int, raw: bytes, headers: Any) -> AsxError:
         data = body["data"] if isinstance(body.get("data"), dict) else body
     task_id = data.get("task_id")
     created = data.get("task_created")
+    if code == "login_required":
+        from .oauth import login_required
+        error = login_required()
+        error.http_status = status
+        error.task_created = created if isinstance(created, bool) else None
+        return error
     return AsxError(
         display_text(data.get("user_message")) or transport_message(status),
         code=code,
@@ -206,13 +212,19 @@ def _validate_api_redirect(value: str, *, base_url: str) -> str:
 
 
 class AsynxClient:
-    def __init__(self, base_url: str, api_key: str) -> None:
+    def __init__(self, base_url: str, api_key: Any) -> None:
         self.base_url = validate_base_url(base_url)
-        self.api_key = api_key
+        self._credential = api_key
+
+    @property
+    def api_key(self) -> str:
+        return self._credential if isinstance(self._credential, str) else self._credential.token()
 
     @property
     def cache_scope(self) -> str:
-        return hashlib.sha256(self.api_key.encode("utf-8")).hexdigest()
+        if not isinstance(self._credential, str):
+            return str(self._credential.cache_scope)
+        return hashlib.sha256(self._credential.encode("utf-8")).hexdigest()
 
     def _url(self, path: str) -> str:
         return f"{self.base_url}{path}"
@@ -272,6 +284,7 @@ class AsynxClient:
         for _redirect in range(MAX_REDIRECTS + 1):
             redirected = False
             for attempt in range(MAX_HTTP_ATTEMPTS):
+                headers["Authorization"] = f"Bearer {self.api_key}"
                 request = Request(url, data=encoded, headers=headers, method=method)
                 try:
                     with opener.open(request, timeout=timeout) as response:

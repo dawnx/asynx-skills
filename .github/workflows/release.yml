@@ -19,17 +19,22 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          skill="$(python skills/asynx-image/scripts/asynx.py --version)"
+          skill="$(python skills/asynx/scripts/asynx.py --version)"
           plugin="$(python -c 'import json; print(json.load(open(".claude-plugin/plugin.json", encoding="utf-8"))["version"])')"
           echo "tag=$RELEASE_TAG skill=$skill plugin=$plugin"
           test "$RELEASE_TAG" = "v$skill"
           test "$skill" = "$plugin"
+          contract_runtime="$(python -c 'import json; print(json.load(open("skills/asynx/runtime/asxlib/contracts/runtime-manifest.json"))["runtime_version"])')"
+          test "$skill" = "$contract_runtime"
+      - name: Build runtime wheel
+        run: python -m pip wheel --no-deps --wheel-dir dist ./skills/asynx/runtime
       - name: Test
         run: |
           python -m pip install "Pillow>=10.2,<13"
+          export ASYNX_TEST_WHEEL="$(python -c 'from pathlib import Path; print(next(Path("dist").glob("asynx_runtime-*.whl")).resolve())')"
           python -m unittest discover -s tests -q
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
-        run: gh release create "$RELEASE_TAG" --verify-tag --generate-notes
+        run: gh release create "$RELEASE_TAG" dist/asynx_runtime-*.whl --verify-tag --generate-notes

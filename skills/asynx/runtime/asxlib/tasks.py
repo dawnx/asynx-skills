@@ -1339,7 +1339,7 @@ def run_submission(
     client: AsynxClient, args: argparse.Namespace, task_type: str
 ) -> tuple[dict[str, Any], int]:
     started_at = time.perf_counter()
-    wait_bound = wait_limit(args)
+    wait_limit(args)
     log(f"正在准备{_OPERATION_LABELS[task_type]}……")
     references = args.reference if task_type in {"image.generate", "video.generate"} else getattr(args, "image", None)
     from_task = getattr(args, "from_task", None)
@@ -1423,6 +1423,18 @@ def run_submission(
             options=options_from_args(args),
         )
     prepared_at = time.perf_counter()
+    return submit_prepared(
+        client, args, body=body, model=model, task_type=task_type,
+        started_at=started_at, prepared_at=prepared_at, catalog_request_id=catalog_request_id,
+    )
+
+
+def submit_prepared(
+    client: AsynxClient, args: argparse.Namespace, *, body: dict[str, Any], model: str,
+    task_type: str, started_at: float, prepared_at: float, catalog_request_id: str | None = None,
+) -> tuple[dict[str, Any], int]:
+    """The single paid submission boundary for CLI shortcuts and public JSON requests."""
+    wait_bound = wait_limit(args)
     if getattr(args, "quote", False):
         try:
             return quote_payload(client, body), 0
@@ -1444,7 +1456,7 @@ def run_submission(
     )
     local_id = str(local_row["local_id"])
     output_dir = str(local_row.get("output_dir") or args.output_dir)
-    log(f"正在提交{_OPERATION_LABELS[task_type]}任务……")
+    log(f"正在提交{_OPERATION_LABELS.get(task_type, task_type)}任务……")
     submitted_at = time.perf_counter()
     try:
         found: dict[str, Any] | None = None

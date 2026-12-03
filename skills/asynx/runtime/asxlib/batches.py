@@ -1469,7 +1469,8 @@ def execute_batch(
         refresh_errors: list[dict[str, Any]] = []
         if args.refresh:
             if client is None:
-                raise AsxError("尚未配置 API Key，无法查询最新进度；请在终端运行 configure 完成配置。", code="missing_api_key")
+                from .oauth import login_required
+                raise login_required()
             # Status reads may download existing results, but never create paid tasks.
             refreshed = poll_batch(client, args.batch_id, _refresh_only=True, _include_results=False)
             refresh_warnings = refreshed["batch"].get("warnings", [])
@@ -1487,7 +1488,8 @@ def execute_batch(
     if action in {"pause", "resume"}:
         return set_batch_paused(args.batch_id, paused=action == "pause"), 0
     if client is None:
-        raise AsxError("尚未配置 API Key，无法执行该操作；请在终端运行 configure 完成配置。", code="missing_api_key")
+        from .oauth import login_required
+        raise login_required()
     if action == "poll":
         result = poll_batch(client, args.batch_id, submissions_limit=args.limit)
         return result, 0 if result["ok"] else 4

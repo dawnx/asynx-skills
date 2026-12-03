@@ -9,7 +9,7 @@ from argparse import Namespace
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).parents[1] / "skills/asynx-image/scripts"))
+sys.path.insert(0, str(Path(__file__).parents[1] / "skills/asynx/runtime"))
 from asxlib.cli import parser
 from asxlib.errors import AsxError
 from asxlib.image_options import options_from_args, resolved_image_options

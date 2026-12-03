@@ -14,7 +14,7 @@ from typing import ClassVar
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
-sys.path.insert(0, str(Path(__file__).parents[1] / "skills/asynx-image/scripts"))
+sys.path.insert(0, str(Path(__file__).parents[1] / "skills/asynx/runtime"))
 
 from asxlib import tasks
 from asxlib.client import AsynxClient

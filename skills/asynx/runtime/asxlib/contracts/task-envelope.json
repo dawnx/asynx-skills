@@ -1,0 +1,260 @@
+{
+  "schema_version": 1,
+  "api_version": "0.1.33",
+  "operations": {
+    "image.generate": {
+      "fields": [
+        "asset_delivery",
+        "input",
+        "metadata",
+        "model",
+        "task_type"
+      ],
+      "required": [
+        "input",
+        "task_type"
+      ],
+      "asset_delivery": [
+        "asynx",
+        "provider",
+        "both"
+      ]
+    },
+    "image.edit": {
+      "fields": [
+        "asset_delivery",
+        "input",
+        "metadata",
+        "model",
+        "task_type"
+      ],
+      "required": [
+        "input",
+        "task_type"
+      ],
+      "asset_delivery": [
+        "asynx",
+        "provider",
+        "both"
+      ]
+    },
+    "video.generate": {
+      "fields": [
+        "asset_delivery",
+        "input",
+        "metadata",
+        "model",
+        "task_type"
+      ],
+      "required": [
+        "input",
+        "task_type"
+      ],
+      "asset_delivery": [
+        "asynx",
+        "provider",
+        "both"
+      ]
+    },
+    "video.edit": {
+      "fields": [
+        "asset_delivery",
+        "input",
+        "metadata",
+        "model",
+        "task_type"
+      ],
+      "required": [
+        "input",
+        "task_type"
+      ],
+      "asset_delivery": [
+        "asynx",
+        "provider",
+        "both"
+      ]
+    },
+    "model.generate": {
+      "fields": [
+        "asset_delivery",
+        "input",
+        "metadata",
+        "model",
+        "task_type"
+      ],
+      "required": [
+        "input",
+        "task_type"
+      ],
+      "asset_delivery": []
+    },
+    "model.convert": {
+      "fields": [
+        "asset_delivery",
+        "input",
+        "metadata",
+        "model",
+        "task_type"
+      ],
+      "required": [
+        "input",
+        "task_type"
+      ],
+      "asset_delivery": []
+    },
+    "model.rig_check": {
+      "fields": [
+        "asset_delivery",
+        "input",
+        "metadata",
+        "model",
+        "task_type"
+      ],
+      "required": [
+        "input",
+        "task_type"
+      ],
+      "asset_delivery": []
+    },
+    "model.rig": {
+      "fields": [
+        "asset_delivery",
+        "input",
+        "metadata",
+        "model",
+        "task_type"
+      ],
+      "required": [
+        "input",
+        "task_type"
+      ],
+      "asset_delivery": []
+    },
+    "model.retarget": {
+      "fields": [
+        "asset_delivery",
+        "input",
+        "metadata",
+        "model",
+        "task_type"
+      ],
+      "required": [
+        "input",
+        "task_type"
+      ],
+      "asset_delivery": []
+    },
+    "model.texture": {
+      "fields": [
+        "asset_delivery",
+        "input",
+        "metadata",
+        "model",
+        "task_type"
+      ],
+      "required": [
+        "input",
+        "task_type"
+      ],
+      "asset_delivery": []
+    },
+    "model.retopology": {
+      "fields": [
+        "asset_delivery",
+        "input",
+        "metadata",
+        "model",
+        "task_type"
+      ],
+      "required": [
+        "input",
+        "task_type"
+      ],
+      "asset_delivery": []
+    },
+    "model.uv": {
+      "fields": [
+        "asset_delivery",
+        "input",
+        "metadata",
+        "model",
+        "task_type"
+      ],
+      "required": [
+        "input",
+        "task_type"
+      ],
+      "asset_delivery": []
+    },
+    "model.segment": {
+      "fields": [
+        "asset_delivery",
+        "input",
+        "metadata",
+        "model",
+        "task_type"
+      ],
+      "required": [
+        "input",
+        "task_type"
+      ],
+      "asset_delivery": []
+    },
+    "model.complete": {
+      "fields": [
+        "asset_delivery",
+        "input",
+        "metadata",
+        "model",
+        "task_type"
+      ],
+      "required": [
+        "input",
+        "task_type"
+      ],
+      "asset_delivery": []
+    },
+    "model.multiview": {
+      "fields": [
+        "asset_delivery",
+        "input",
+        "metadata",
+        "model",
+        "task_type"
+      ],
+      "required": [
+        "input",
+        "task_type"
+      ],
+      "asset_delivery": []
+    },
+    "model.multiview_edit": {
+      "fields": [
+        "asset_delivery",
+        "input",
+        "metadata",
+        "model",
+        "task_type"
+      ],
+      "required": [
+        "input",
+        "task_type"
+      ],
+      "asset_delivery": []
+    },
+    "model.splat": {
+      "fields": [
+        "asset_delivery",
+        "input",
+        "metadata",
+        "model",
+        "task_type"
+      ],
+      "required": [
+        "input",
+        "task_type"
+      ],
+      "asset_delivery": []
+    }
+  }
+}

@@ -12,8 +12,8 @@ from unittest.mock import patch
 from PIL import Image  # type: ignore[import-not-found]
 
 ROOT = Path(__file__).parents[1]
-SCRIPTS = ROOT / "skills" / "asynx-image" / "scripts"
-sys.path.insert(0, str(SCRIPTS))
+SCRIPTS = ROOT / "skills" / "asynx" / "scripts"
+sys.path.insert(0, str(SCRIPTS.parent / "runtime"))
 
 from asxlib import reference_media, uploads
 from asxlib.constants import (

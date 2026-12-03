@@ -6,3 +6,7 @@ generated-images/
 *.db
 *.db-shm
 *.db-wal
+
+*.egg-info/
+build/
+dist/

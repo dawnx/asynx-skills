@@ -106,6 +106,8 @@ def default_output_root(fallback: str) -> str:
 
 
 def validate_base_url(value: str) -> str:
+    if not isinstance(value, str):
+        raise AsxError("服务地址格式不正确，请使用完整的 HTTP(S) 地址。", code="invalid_base_url")
     candidate = value.strip().rstrip("/")
     parts = urlsplit(candidate)
     if (
@@ -126,11 +128,36 @@ def validate_base_url(value: str) -> str:
     return candidate
 
 
-def configure_command() -> str:
-    script = Path(__file__).resolve().parents[1] / "asynx.py"
+def runtime_command(action: str) -> str:
+    script = Path(__file__).resolve().parents[2] / "scripts" / "asynx.py"
+    if script.is_file():
+        if os.name == "nt":
+            return f'py "{script}" {action}'
+        return f"python3 {shlex.quote(str(script))} {action}"
     if os.name == "nt":
-        return f'py "{script}" configure'
-    return f"python3 {shlex.quote(str(script))} configure"
+        return f'"{sys.executable}" -m asxlib {action}'
+    return f"{shlex.quote(sys.executable)} -m asxlib {action}"
+
+
+def configure_command() -> str:
+    return runtime_command("configure")
+
+
+def create_client():
+    from .client import AsynxClient
+    from .oauth import OAuthCredential, login_required
+
+    config = read_config()
+    base = validate_base_url(os.environ.get("ASYNX_BASE_URL") or config.get("base_url") or DEFAULT_BASE_URL)
+    key = os.environ.get("ASYNX_API_KEY") or config.get("api_key")
+    if key:
+        return AsynxClient(base, validate_api_key(key))
+    saved = config.get("oauth")
+    if isinstance(saved, dict):
+        credential = OAuthCredential(base, saved)
+        credential.token()  # Resolve login before a paid submission gets a local journal entry.
+        return AsynxClient(base, credential)
+    raise login_required()
 
 
 def validate_api_key(value: Any) -> str:
@@ -194,9 +221,14 @@ def _write_config(payload: dict[str, Any], path: Path) -> Path:
 
 
 def save_config(api_key: str, base_url: str) -> Path:
-    payload = read_config()
-    payload.update({"api_key": api_key, "base_url": base_url})
-    return _write_config(payload, config_path())
+    import secrets
+    from .oauth import credential_lock
+
+    with credential_lock():
+        payload = read_config()
+        payload.pop("oauth", None)
+        payload.update({"api_key": api_key, "base_url": base_url, "auth_revision": secrets.token_hex(16)})
+        return _write_config(payload, config_path())
 
 
 def _masked_key(value: Any) -> str | None:
@@ -209,6 +241,7 @@ def _masked_key(value: Any) -> str | None:
 
 
 def config_status() -> dict[str, Any]:
+    from .oauth import valid_saved
     config = read_config()
     env_key = os.environ.get("ASYNX_API_KEY")
     stored_key = config.get("api_key")
@@ -231,16 +264,21 @@ def config_status() -> dict[str, Any]:
         )
         if os.environ.get(name)
     ]
+    saved = config.get("oauth")
+    browser_login = not key and isinstance(saved, dict)
+    browser_valid = bool(browser_login and base_url_valid and valid_saved(saved, normalized_base_url))
+    if browser_login:
+        credential_source = "browser_login"
     canonical = config_path()
     return {
         "ok": True,
-        "configured": isinstance(key, str) and bool(key.strip()),
+        "configured": browser_valid or (isinstance(key, str) and bool(key.strip())),
         "credential_source": credential_source,
         "config_path": str(canonical),
         "loaded_config_path": str(canonical) if canonical.exists() else None,
         "config_exists": canonical.exists(),
         "api_key_prefix": _masked_key(key),
-        "key_valid": isinstance(key, str) and bool(key.strip()) and not any(char.isspace() for char in key),
+        "key_valid": browser_valid or (isinstance(key, str) and bool(key.strip()) and not any(char.isspace() for char in key)),
         "base_url": normalized_base_url,
         "base_url_valid": base_url_valid,
         "skill_version": VERSION,
@@ -277,7 +315,8 @@ def doctor(*, verify: bool = False) -> dict[str, Any]:
             "message": {
                 "environment": "正在使用环境变量里的 API Key。",
                 "config_file": "正在使用已保存的 API Key。",
-                "none": "尚未配置 API Key。",
+                "browser_login": "正在使用浏览器登录授权。",
+                "none": "尚未登录 Asynx。",
             }[status["credential_source"]],
         },
         {"name": "config_permissions", "ok": permission_ok, "message": permission_message},
@@ -301,8 +340,8 @@ def doctor(*, verify: bool = False) -> dict[str, Any]:
         issues.append(
             {
                 "level": "error",
-                "code": "missing_api_key",
-                "message": f"尚未配置 API Key，请在自己的终端运行：{configure_command()}。请勿将密钥发送至对话。",
+                "code": "login_required",
+                "message": f"请运行 {runtime_command('login')}，在浏览器确认授权。",
             }
         )
     elif not status["key_valid"]:
@@ -341,7 +380,8 @@ def doctor(*, verify: bool = False) -> dict[str, Any]:
     result: dict[str, Any] = {
         "ok": not any(issue["level"] == "error" for issue in issues),
         "skill_version": VERSION,
-        "skill_path": str(Path(__file__).resolve().parents[2]),
+        "skill_path": str(Path(__file__).resolve().parents[2]) if (Path(__file__).resolve().parents[2] / "SKILL.md").is_file() else None,
+        "runtime_path": str(Path(__file__).resolve().parent),
         "python_executable": sys.executable,
         "home": str(Path.home()),
         "pillow": {"available": pillow is not None, "version": pillow},
@@ -351,10 +391,7 @@ def doctor(*, verify: bool = False) -> dict[str, Any]:
     }
     if verify:
         try:
-            from .client import AsynxClient
-
-            api_key, base_url = load_credentials()
-            models, request_id = AsynxClient(base_url, api_key).models()
+            models, request_id = create_client().models()
             capable = [
                 model
                 for model in models
