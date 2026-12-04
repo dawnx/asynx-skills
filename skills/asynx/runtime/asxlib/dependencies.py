@@ -105,7 +105,23 @@ def setup() -> dict[str, Any]:
         installed = True
     status = config_status()
     ready = status["configured"] and status["key_valid"]
+    manual_key = status["credential_source"] in {"environment", "config_file"}
     command = runtime_command("login")
+    if ready:
+        next_action = None
+        message = "图片处理依赖已就绪，将沿用现有凭证，无需重新授权。"
+    elif manual_key:
+        next_action = ["config", "status"]
+        message = (
+            "图片处理依赖已就绪，但当前 API Key 格式有误。请用 config status 检查配置来源，"
+            "修正对应的环境变量，或在自己的终端运行 configure 重新配置；无需网页登录，不要将 Key 发到对话中。"
+        )
+    else:
+        next_action = ["login"]
+        message = (
+            "图片处理依赖已就绪。可运行 login 在浏览器授权；如果只有 API Key、没有网页登录权限，"
+            "请在自己的终端运行 configure，不要将 Key 发到对话中。"
+        )
     return {
         "ok": True,
         "skill_version": VERSION,
@@ -122,8 +138,6 @@ def setup() -> dict[str, Any]:
         "credential_source": status["credential_source"],
         "config_path": status["config_path"],
         "login_command": command,
-        "next_action_args": None if ready else ["login"],
-        "message": "图片处理依赖与登录状态已就绪，可以开始使用。"
-        if ready
-        else "图片处理依赖已就绪，请运行 login，在浏览器登录并确认授权。",
+        "next_action_args": next_action,
+        "message": message,
     }

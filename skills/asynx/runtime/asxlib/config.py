@@ -472,10 +472,7 @@ def configure(base_url_override: str | None = None) -> dict[str, Any]:
     log(f"配置文件：{config_path()}")
     if base_url != DEFAULT_BASE_URL:
         log(f"服务地址：{base_url}")
-    if base_url == DEFAULT_BASE_URL:
-        log(
-            "尚未配置 API Key？请前往 https://llmapi.site/api-keys 创建。"
-        )
+    log("请输入你已有的 API Key，无需网页登录。")
     log("输入时不会显示字符，属于正常现象。")
     existing_key = current.get("api_key") if isinstance(current.get("api_key"), str) else ""
     label = "请输入 API Key（直接回车沿用已保存的密钥）：" if existing_key else "请输入 API Key："

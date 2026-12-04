@@ -40,7 +40,7 @@ class StateTestCase(unittest.TestCase):
         )
 
     def test_init_schema_is_versioned_and_does_not_create_batch_tables(self) -> None:
-        self.assertEqual(self.connection.execute("PRAGMA user_version").fetchone()[0], 1)
+        self.assertEqual(self.connection.execute("PRAGMA user_version").fetchone()[0], 2)
         tables = {
             row[0]
             for row in self.connection.execute(
@@ -62,7 +62,7 @@ class StateTestCase(unittest.TestCase):
         database = self.directory / "nested" / "state.db"
         connection = state.connect_db(database)
         try:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 1)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 2)
         finally:
             connection.close()
         if os.name != "nt":  # Windows has no owner-only permission bits to check
@@ -84,6 +84,29 @@ class StateTestCase(unittest.TestCase):
         reported = Path(caught.exception.details["state_path"])
         self.assertTrue(reported.samefile(database))
         self.assertIn(str(reported), caught.exception.message)
+
+    def test_v1_upgrade_keeps_unconfirmed_tasks_without_guessing_their_identity(self) -> None:
+        database = self.directory / "v1.db"
+        with sqlite3.connect(database) as old:
+            old.executescript(state._LEDGER_TABLES.replace(",\n    credential_scope TEXT", "").replace(
+                "user_version = 2", "user_version = 1"))
+            old.execute(
+                "INSERT INTO tasks (local_id, operation, model, status, idempotency_key, request_json, "
+                "output_dir, created_at, updated_at, base_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                ("local_old", "generate", "test-model", "submitting", "old-order", '{"prompt":"cat"}',
+                 "/existing-output", "2026-01-01", "2026-01-01", "https://example.test"),
+            )
+            old.execute("INSERT INTO task_events (local_task_id, event_type, created_at) VALUES (?, ?, ?)",
+                        ("local_old", "submit_started", "2026-01-01"))
+        for _ in range(2):
+            with state.connect_db(database) as connection:
+                row = state.get_task(connection, local_task_id="local_old")
+                self.assertIsNone(row["credential_scope"])
+                self.assertEqual(row["status"], "submitting")
+                self.assertEqual(row["idempotency_key"], "old-order")
+                self.assertEqual(row["request"], {"prompt": "cat"})
+                self.assertEqual(connection.execute("SELECT count(*) FROM task_events").fetchone()[0], 1)
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 2)
 
     def test_task_intent_is_idempotent_and_conflicts_are_rejected(self) -> None:
         first = self._task()

@@ -60,7 +60,6 @@ class VideoCLITests(unittest.TestCase):
         self.assertNotIn("has_audio", completed["videos"][0])
         remote = self.run_cli("history", "--limit", "1")["tasks"][0]
         self.assertEqual(remote["input"]["duration"], 7.5)
-        self.assertEqual(self.stats()["model_requests"], 0)
 
     def test_image_task_is_used_as_video_first_frame_and_video_cannot_be_used_as_image(self):
         source = self.run_cli(

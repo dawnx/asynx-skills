@@ -4497,12 +4497,19 @@
             },
             "type": "array",
             "title": "Items"
+          },
+          "credential_scope": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Credential Scope",
+            "description": "Opaque identity of the authenticated account and API key for this API resource. Stable across direct key use, browser authorization and token refresh. Compare with the original submission before recovering a task; not an access token."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "credential_scope"
         ],
         "title": "TaskModelList"
       },

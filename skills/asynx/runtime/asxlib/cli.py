@@ -68,19 +68,29 @@ class _ArgumentParser(argparse.ArgumentParser):
 
 _OUTPUT_DIR_HELP = "结果保存目录；省略时保存到默认目录（可用配置项 output_dir 或 ASYNX_OUTPUT_DIR 调整）下按日期与描述命名的子目录"
 _MAX_WAIT_HELP = "本次命令最多等待的秒数，到时返回仍在运行的任务而不取消；省略时等到任务截止，可用配置项 max_wait_seconds 设定默认值"
-_QUOTE_HELP = "只向服务查询本次请求的价格，不提交任务、不产生费用"
+_QUOTE_HELP = "只向服务查询本次请求的价格，不提交任务；本地素材仍会先上传"
 
 
 def _add_extended_image_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--optimize-prompt-mode", choices=("standard", "fast"), help="提示词优化模式，仅在所选模型说明支持时使用")
-    parser.add_argument("--params-file", help="图片高级参数 JSON 文件，显式命令参数优先")
+    parser.add_argument("--params-file", help="图片高级参数 JSON：size、complexity、background、output_compression、moderation、safety_identifier、markup、frame_count、frame_duration_ms、svg、optimize_prompt_options；显式命令参数优先")
     parser.add_argument("--svg-model", help="SVG 编写模型；省略时由服务选用默认值")
     parser.add_argument("--svg-reasoning-effort", help="SVG 编写模型的推理强度；省略时不指定")
-    parser.add_argument("--size", help="明确的像素宽x高，例如 2000x1000；1K/2K/4K 请用 --image-size，不自行换算")
-    for name in ("complexity", "background", "moderation", "safety-identifier", "markup"):
-        parser.add_argument("--" + name, help="图片参数 " + name)
-    for name in ("output-compression", "frame-count", "frame-duration-ms"):
-        parser.add_argument("--" + name, type=int, help="图片参数 " + name)
+    parser.add_argument("--size", help="明确像素宽x高或 auto；与 --image-size、--aspect-ratio 互斥；1K/2K/4K 用 --image-size，不自行换算")
+    for name, description in (
+        ("complexity", "规划复杂度，按模型说明传入；省略时不指定"),
+        ("background", "背景要求；transparent 须使用支持透明的 PNG/WebP/SVG，并确认模型能力"),
+        ("moderation", "内容审核参数，按模型说明传入"),
+        ("safety-identifier", "服务支持的安全标识，不填写凭据"),
+        ("markup", "编辑标注：与原图等大的透明通道 PNG，本地路径或 Data URL；与 --mask 互斥，原始及处理后最多 10 MiB"),
+    ):
+        parser.add_argument("--" + name, help=description)
+    for name, description in (
+        ("output-compression", "JPEG/WebP 压缩参数，0–100"),
+        ("frame-count", "GIF 帧数，客户端边界 2–64；实际支持范围查询模型说明"),
+        ("frame-duration-ms", "GIF 每帧毫秒数，客户端边界 20–2000；实际支持范围查询模型说明"),
+    ):
+        parser.add_argument("--" + name, type=int, help=description)
 
 
 def _add_image_options(parser: argparse.ArgumentParser) -> None:
@@ -90,7 +100,7 @@ def _add_image_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--image-size", help="尺寸档位，例如 1K、2K、4K；未指定时省略，由服务端采用默认设置")
     parser.add_argument("--aspect-ratio", help="画幅比例，例如 1:1、16:9")
     parser.add_argument("--quality", help="生成质量；省略时由服务按所用模型采用默认值")
-    parser.add_argument("--count", type=int, default=1, help="本次生成数量，1–10 张")
+    parser.add_argument("--count", type=int, default=1, help="单任务请求输出数，默认 1，客户端边界 1–10；以模型能力为准，独立任务数用 batch --total")
     parser.add_argument("--output-format", choices=("png", "jpeg", "webp", "svg", "gif"), help="输出文件格式")
     parser.add_argument("--output-dir", default=DEFAULT_OUTPUT_DIR, help=_OUTPUT_DIR_HELP)
     parser.add_argument("--idempotency-key", help="自定义请求标识，用于重复提交时去重")
@@ -249,8 +259,8 @@ def _add_local_image_commands(commands: argparse._SubParsersAction[argparse.Argu
     batch_convert.add_argument("--recursive", action="store_true", help="同时处理子目录")
 
 
-def parser() -> argparse.ArgumentParser:
-    result: argparse.ArgumentParser = _ArgumentParser(description="通过 Asynx 生成图片、视频和 3D 模型")
+def parser(*, prog: str | None = None) -> argparse.ArgumentParser:
+    result: argparse.ArgumentParser = _ArgumentParser(prog=prog, description="通过 Asynx 生成图片、视频和 3D 模型")
     result.add_argument("--version", action="version", version=VERSION)
     commands = result.add_subparsers(dest="command", required=True)
     _add_local_image_commands(commands)
@@ -295,8 +305,8 @@ def parser() -> argparse.ArgumentParser:
     edit = commands.add_parser("edit", help="修改已有图片")
     _add_image_options(edit)
     edit.add_argument("--image", action="append", default=[], help="待修改的图片路径或 URL，可重复传入")
-    edit.add_argument("--from-task", help="使用本机任务记录中该任务已下载的图片")
-    edit.add_argument("--mask", help="编辑蒙版（Mask）图片路径或 URL")
+    edit.add_argument("--from-task", help="使用该任务全部本地图片；只编辑一张时用 --image 指定原图")
+    edit.add_argument("--mask", help="编辑蒙版路径或 URL；本地须为含全透明和全不透明区域的 PNG，最多 10 MiB，比例须匹配且不大于处理后原图；不自动缩放，与 --markup 互斥")
 
     video = commands.add_parser("video", help="生成视频")
     video_commands = video.add_subparsers(dest="video_command", required=True)

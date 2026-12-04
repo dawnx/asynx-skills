@@ -22,7 +22,7 @@ from .config import state_path
 from .constants import UTC
 from .errors import AsxError
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 DB_TIMEOUT_SECONDS = 30
 DB_BUSY_TIMEOUT_MILLISECONDS = 30_000
 
@@ -40,6 +40,7 @@ _TASK_FIELDS = frozenset(
         "billing",
         "last_polled",
         "base_url",
+        "credential_scope",
         "created_at",
         "updated_at",
     }
@@ -66,7 +67,8 @@ CREATE TABLE IF NOT EXISTS tasks (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     last_polled TEXT,
-    base_url TEXT NOT NULL
+    base_url TEXT NOT NULL,
+    credential_scope TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_tasks_status_updated
     ON tasks(status, updated_at DESC);
@@ -109,7 +111,7 @@ CREATE TABLE IF NOT EXISTS uploads (
     created_at TEXT NOT NULL,
     PRIMARY KEY (sha256, base_url, scope)
 );
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 """
 _BATCH_TABLES = """
 CREATE TABLE IF NOT EXISTS batches (
@@ -224,7 +226,7 @@ class _LedgerConnection(sqlite3.Connection):
 
 
 def connect_db(path: Path | str | None = None) -> sqlite3.Connection:
-    """Open the v1 ledger and apply connection-level safety settings.
+    """Open the ledger and apply connection-level safety settings.
 
     The returned connection uses ``sqlite3.Row`` and remains transactional;
     callers should commit a group of writes atomically.
@@ -291,15 +293,16 @@ def init_schema(connection: sqlite3.Connection) -> None:
         connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
     version = int(connection.execute("PRAGMA user_version").fetchone()[0])
-    readable = version in (0, SCHEMA_VERSION)
+    readable = version in (0, 1, SCHEMA_VERSION)
     for table, columns in _schema_columns().items():
         # A table that does not exist yet has no columns: it is created below,
         # or by ensure_batch_schema on first batch use.
         found = _table_columns(connection, table)
-        if found and not columns <= found:
+        required = columns - {"credential_scope"} if table == "tasks" and version < 2 else columns
+        if found and not required <= found:
             readable = False
     if not readable:
-        # No table is rebuilt or converted: the file may hold the only record
+        # No incompatible table is rebuilt: the file may hold the only record
         # of an unconfirmed submission, so moving it aside is the user's call.
         path = str(connection.execute("PRAGMA database_list").fetchone()[2])
         raise AsxError(
@@ -313,6 +316,13 @@ def init_schema(connection: sqlite3.Connection) -> None:
                 "supported_version": SCHEMA_VERSION,
             },
         )
+    if version < 2 and _table_columns(connection, "tasks"):
+        # Preserve old submissions without guessing which account created them.
+        # Serialize the additive migration when multiple commands start together.
+        if not connection.in_transaction:
+            connection.execute("BEGIN IMMEDIATE")
+        if "credential_scope" not in _table_columns(connection, "tasks"):
+            connection.execute("ALTER TABLE tasks ADD COLUMN credential_scope TEXT")
     connection.executescript(_LEDGER_TABLES)
 
 
@@ -331,6 +341,7 @@ def create_task_intent(
     request_json: Mapping[str, Any] | str | None = None,
     output_dir: str = "",
     base_url: str = "",
+    credential_scope: str | None = None,
     local_id: str | None = None,
     status: str = "intent",
     created_at: str | None = None,
@@ -372,8 +383,8 @@ def create_task_intent(
             "INSERT INTO tasks "
             "(local_id, remote_task_id, operation, model, status, idempotency_key, request_json, "
             "output_dir, remote_json, error_json, billing, created_at, updated_at, "
-            "last_polled, base_url) "
-            "VALUES (?, NULL, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, NULL, ?)",
+            "last_polled, base_url, credential_scope) "
+            "VALUES (?, NULL, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, NULL, ?, ?)",
             (
                 candidate_id,
                 operation,
@@ -385,6 +396,7 @@ def create_task_intent(
                 now,
                 now,
                 base_url,
+                credential_scope,
             ),
         )
     except sqlite3.IntegrityError as exc:

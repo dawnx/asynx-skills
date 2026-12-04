@@ -22,6 +22,7 @@ SAMPLE_MODEL = "gpt-image-2.5-sunburst"  # any catalog name; the Skill has no de
 
 class FakeClient:
     cache_scope = "a" * 64
+    submission_scope = "a" * 64
     base_url = "https://example.test"
 
     def __init__(self):

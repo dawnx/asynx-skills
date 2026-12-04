@@ -28,6 +28,8 @@ jobs:
           test "$skill" = "$contract_runtime"
       - name: Build runtime wheel
         run: python -m pip wheel --no-deps --wheel-dir dist ./skills/asynx/runtime
+      - name: Export command reference
+        run: python scripts/export-cli-reference.py dist/asynx-cli-reference.json
       - name: Test
         run: |
           python -m pip install "Pillow>=10.2,<13"
@@ -37,4 +39,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
-        run: gh release create "$RELEASE_TAG" dist/asynx_runtime-*.whl --verify-tag --generate-notes
+        run: gh release create "$RELEASE_TAG" dist/asynx_runtime-*.whl dist/asynx-cli-reference.json --verify-tag --generate-notes

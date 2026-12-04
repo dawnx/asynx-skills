@@ -215,6 +215,7 @@ class AsynxClient:
     def __init__(self, base_url: str, api_key: Any) -> None:
         self.base_url = validate_base_url(base_url)
         self._credential = api_key
+        self._submission_scope: str | None = None
 
     @property
     def api_key(self) -> str:
@@ -225,6 +226,21 @@ class AsynxClient:
         if not isinstance(self._credential, str):
             return str(self._credential.cache_scope)
         return hashlib.sha256(self._credential.encode("utf-8")).hexdigest()
+
+    @property
+    def submission_scope(self) -> str:
+        """Server identity shared by direct keys and OAuth grants for that same key."""
+        if not isinstance(self._credential, str):
+            self._credential.token()  # Reject an account switch before using the saved identity.
+            return str(self._credential.cache_scope)
+        if self._submission_scope is None:
+            self.models()
+        if self._submission_scope is None:
+            raise AsxError(
+                "服务未返回任务所属身份，暂时无法安全提交或恢复任务。请更新 Asynx 服务后重试。",
+                code="submission_identity_unavailable", next_step="contact_support",
+            )
+        return self._submission_scope
 
     def _url(self, path: str) -> str:
         return f"{self.base_url}{path}"
@@ -336,6 +352,11 @@ class AsynxClient:
 
     def models(self) -> tuple[list[dict[str, Any]], str | None]:
         data, request_id = self.request_json("GET", "/v1/tasks/models", retry_safe=True)
+        scope = data.get("credential_scope")
+        if scope is not None:
+            if not isinstance(scope, str) or len(scope) != 64 or any(c not in "0123456789abcdef" for c in scope):
+                raise AsxError("服务返回的任务身份无效，请联系服务支持。", code="invalid_api_response")
+            self._submission_scope = scope
         items = data.get("items")
         if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
             raise AsxError("暂时无法获取可用模型列表，请稍后重试；若持续出现，请联系服务支持。", code="invalid_model_catalog")

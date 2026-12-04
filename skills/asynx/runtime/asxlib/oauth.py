@@ -12,7 +12,7 @@ import time
 import webbrowser
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from typing import Any, Iterator
+from typing import Any, Iterator, Literal
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -20,6 +20,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from .config import _write_config, config_path, read_config, validate_base_url
 from .constants import DEFAULT_BASE_URL
 from .errors import AsxError
+from .oauth_page import callback_page
 from .output import log
 
 
@@ -150,6 +151,21 @@ def login(*, base_url: str | None = None, timeout: float = 300, open_browser: bo
         def log_message(self, *args: Any) -> None:
             pass  # The request contains a single-use authorization code.
 
+        def reply_page(self, status: Literal["confirmed", "denied", "invalid"], code: int = 200) -> None:
+            body, nonce = callback_page(status)
+            self.send_response(code)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", (
+                f"default-src 'none'; style-src 'nonce-{nonce}'; script-src 'nonce-{nonce}'; "
+                "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+            ))
+            self.end_headers()
+            self.wfile.write(body)
+
         def do_GET(self) -> None:
             parsed = urlsplit(self.path)
             query = parse_qs(parsed.query, keep_blank_values=True)
@@ -158,28 +174,17 @@ def login(*, base_url: str | None = None, timeout: float = 300, open_browser: bo
                      and hmac.compare_digest(query.get("state", [""])[0], state)
                      and query.get("iss") == [base])
             if not valid:
-                self.send_error(400, "Invalid authorization response")
+                self.reply_page("invalid", 400)
                 return
             if "error" in query:
                 outcome["error"] = "denied"
             elif query.get("code", [""])[0] and len(query["code"][0]) <= 256:
                 outcome["code"] = query["code"][0]
             else:
-                self.send_error(400, "Missing authorization code")
+                self.reply_page("invalid", 400)
                 return
-            message = (
-                "已取消连接，未授予新的权限。可以关闭此页面并回到 AI 助手。"
-                if "error" in outcome
-                else "已收到授权确认，正在完成连接。请回到 AI 助手查看结果，此页面可以关闭。"
-            )
-            body = message.encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/plain; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Referrer-Policy", "no-referrer")
-            self.end_headers()
-            self.wfile.write(body)
+            # Acknowledgement only: token exchange and saving happen after this response.
+            self.reply_page("denied" if "error" in outcome else "confirmed")
 
     with HTTPServer(("127.0.0.1", 0), Callback) as server:
         server.timeout = 1

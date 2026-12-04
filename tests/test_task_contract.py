@@ -390,6 +390,7 @@ class TaskContractTests(unittest.TestCase):
                 },
                 output_dir=str(self.root / name),
                 base_url=self.client.base_url,
+                credential_scope=self.client.submission_scope,
                 local_id=f"local_{name}",
                 status=status,
             )
@@ -461,6 +462,49 @@ class TaskContractTests(unittest.TestCase):
         self.assertEqual(len(self.client.submitted), 1)
         self.assertEqual(tasks.local_task_status("local_other")["task"]["status"], "submitting")
 
+    def test_changed_identity_cannot_settle_or_replay_an_unanswered_submission(self):
+        # A different key's empty lookup must never declare the old task uncreated.
+        self.client.reject_submit = True
+        arguments = ["generate", "--prompt", "cat", "--detach", "--output-dir", str(self.root),
+                     "--idempotency-key", "uncertain-order"]
+        with self.assertRaises(AsxError) as lost:
+            self.execute(arguments)
+        local_id = lost.exception.details["local_id"]
+        self.client.reject_submit = False
+        with state.connect_db() as connection:
+            original = state.get_task(connection, local_task_id=local_id)
+        for changed in ({"submission_scope": "b" * 64}, {"base_url": "https://other.test"}):
+            with self.subTest(changed=changed), patch.multiple(self.client, **changed):
+                recovered = tasks.recover_tasks(self.client, local_id)["tasks"][0]
+                self.assertEqual(recovered["error"]["code"], "submission_identity_mismatch")
+                self.assertNotIn("task_created", recovered["error"])
+                self.assertEqual(recovered["status"], "submitting")
+                with self.assertRaises(AsxError) as replay:
+                    self.execute(arguments)
+                self.assertEqual(replay.exception.code, "submission_identity_mismatch")
+                with state.connect_db() as connection:
+                    self.assertEqual(state.get_task(connection, local_task_id=local_id), original)
+        self.assertEqual(self.client.lookups, [])
+        self.assertEqual(self.client.submitted, [])
+        # The original key can still recover the task that did arrive.
+        self.client.submitted.append((original["request"], original["idempotency_key"]))
+        recovered = tasks.recover_tasks(self.client, local_id)["tasks"][0]
+        self.assertEqual(recovered["task_id"], "task_1")
+        self.assertEqual(len(self.client.submitted), 1)
+
+    def test_legacy_unconfirmed_record_cannot_be_bound_to_another_keys_matching_request(self):
+        row = self.intent("legacy", status="submitting")
+        with state.connect_db() as connection:
+            connection.execute("UPDATE tasks SET credential_scope = NULL WHERE local_id = ?", (row["local_id"],))
+        # Idempotency keys are scoped per API key; even a matching string is not proof of ownership.
+        self.client.submitted.append((row["request"], row["idempotency_key"]))
+        unresolved = tasks.recover_tasks(self.client, row["local_id"])["tasks"][0]
+        self.assertEqual(unresolved["error"]["code"], "submission_identity_unknown")
+        self.assertEqual(unresolved["status"], "submitting")
+        self.assertNotIn("task_created", unresolved)
+        self.assertEqual(self.client.lookups, [])
+        self.assertEqual(tasks.local_task_status(row["local_id"])["task"]["status"], "submitting")
+
     def test_same_request_is_not_sent_again_while_its_first_submission_is_unconfirmed(self):
         # Rerunning the command after a lost answer is how one request became two paid tasks.
         arguments = ["generate", "--prompt", "cat", "--detach", "--output-dir", str(self.root)]
@@ -529,10 +573,32 @@ class TaskContractTests(unittest.TestCase):
         self.assertEqual(first["batch"]["status"], "paused")
         self.assertIn("batch resume", first["batch"]["action_required"])
         self.assertEqual(self.item_statuses(batch_id), ["pending"] * 3)
+        # The server explicitly refused creation, so switching keys is a valid way to retry.
+        self.client.submission_scope = "b" * 64
         batches.set_batch_paused(batch_id, False)
         resumed = batches.poll_batch(self.client, batch_id)
         self.assertNotIn("submission_blocked", resumed["batch"])
         self.assertEqual(len(self.client.submitted), 3)
+        with state.connect_db() as connection:
+            self.assertEqual({row["credential_scope"] for row in state.list_tasks(connection)}, {"b" * 64})
+
+    def test_batch_retry_with_another_key_preserves_the_unconfirmed_item(self):
+        batch_id = self.batch(2)
+        self.client.reject_submit = True
+        batches.poll_batch(self.client, batch_id)
+        self.client.reject_submit = False
+        with state.connect_db() as connection:
+            original = state.list_tasks(connection)[0]
+        batches.set_batch_paused(batch_id, False)
+        with patch.object(self.client, "submission_scope", "b" * 64):
+            blocked = batches.poll_batch(self.client, batch_id)
+        self.assertTrue(blocked["auto_paused"])
+        self.assertEqual(blocked["batch"]["submission_blocked"]["code"], "submission_identity_mismatch")
+        self.assertEqual(self.client.submitted, [])
+        self.assertEqual(self.client.lookups, [])
+        self.assertEqual(self.item_statuses(batch_id), ["pending", "pending"])
+        with state.connect_db() as connection:
+            self.assertEqual(state.get_task(connection, local_task_id=original["local_id"]), original)
 
     def test_task_failing_for_the_account_pauses_the_batch_before_more_are_submitted(self):
         # Balance is checked after acceptance: without this every remaining item

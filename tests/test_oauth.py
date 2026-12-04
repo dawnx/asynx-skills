@@ -23,7 +23,7 @@ from urllib.request import urlopen
 
 RUNTIME = Path(__file__).resolve().parents[1] / "skills/asynx/runtime"
 sys.path.insert(0, str(RUNTIME))
-from asxlib import cli, config, oauth
+from asxlib import cli, config, oauth, state, tasks
 from asxlib.errors import AsxError
 
 
@@ -76,7 +76,10 @@ class OAuthTests(unittest.TestCase):
 
             def do_GET(self):
                 owner.requests.append((self.path, None, self.headers.get("Authorization")))
-                self.reply(200, {"code": "ok", "data": {"items": []}})
+                data = {"items": []}
+                if self.path == "/v1/tasks/models":
+                    data["credential_scope"] = "a" * 64
+                self.reply(200, {"code": "ok", "data": data})
 
             def reply(self, code, payload):
                 data = json.dumps(payload).encode()
@@ -104,6 +107,7 @@ class OAuthTests(unittest.TestCase):
             self.authorize = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
             self.callback_errors = []
             self.callback_checks = []
+            self.callback_pages = []
             def finish():
                 try:
                     if before:
@@ -114,8 +118,10 @@ class OAuthTests(unittest.TestCase):
                         try:
                             with urlopen(self.authorize["redirect_uri"] + "?" + urlencode({**correct, **override}), timeout=5) as response:
                                 self.callback_checks.append(response.status)
+                                self.callback_pages.append((response.headers, response.read().decode()))
                         except HTTPError as error:
                             self.callback_checks.append(error.code)
+                            self.callback_pages.append((error.headers, error.read().decode()))
                             error.close()
                 except Exception as error:
                     self.callback_errors.append(error)
@@ -130,6 +136,8 @@ class OAuthTests(unittest.TestCase):
             result = oauth.login(base_url=self.base, timeout=5)
         self.browser_thread.join(5)
         self.assertEqual(self.callback_checks, [400, 400, 200])
+        self.assert_callback_pages()
+        self.assertIn("授权已确认", self.callback_pages[-1][1])
         self.assertFalse(self.callback_errors)
         self.assertIsNone(self.server_error)
         self.assertEqual(result["credential_source"], "browser_login")
@@ -152,8 +160,33 @@ class OAuthTests(unittest.TestCase):
             oauth.login(timeout=5)
         self.browser_thread.join(5)
         self.assertEqual(failure.exception.code, "login_denied")
+        self.assert_callback_pages()
+        self.assertIn("已取消连接", self.callback_pages[-1][1])
         self.assertEqual(config.config_path().read_bytes(), before)
         self.assertFalse(any(path == "/oauth/token" for path, _, _ in self.requests))
+
+    def assert_callback_pages(self):
+        for headers, document in self.callback_pages:
+            self.assertEqual(headers.get_content_type(), "text/html")
+            self.assertEqual(headers["Cache-Control"], "no-store")
+            self.assertEqual(headers["Referrer-Policy"], "no-referrer")
+            self.assertIn("default-src 'none'", headers["Content-Security-Policy"])
+            nonce = document.split('nonce="', 1)[1].split('"', 1)[0]
+            self.assertIn(f"script-src 'nonce-{nonce}'", headers["Content-Security-Policy"])
+            self.assertIn("history.replaceState", document)
+            for secret in ("one-use-code", self.authorize["state"], self.tokens["access_token"], self.tokens["refresh_token"]):
+                self.assertNotIn(secret, document)
+            self.assertNotIn("连接成功", document)
+
+    def test_callback_acknowledgement_does_not_claim_success_when_token_exchange_fails(self):
+        self.token_status = 503
+        with patch.object(oauth.webbrowser, "open", self.browser()), redirect_stderr(io.StringIO()), self.assertRaises(AsxError):
+            oauth.login(base_url=self.base, timeout=5)
+        self.browser_thread.join(5)
+        self.assertFalse(self.callback_errors)
+        self.assert_callback_pages()
+        self.assertIn("授权已确认", self.callback_pages[-1][1])
+        self.assertNotIn("oauth", config.read_config())
 
     def test_logout_while_browser_is_open_prevents_late_login_from_replacing_account(self):
         self.saved()
@@ -273,6 +306,30 @@ class OAuthTests(unittest.TestCase):
         self.assertEqual(failure.exception.code, "credential_override")
         self.assertNotIn("manual-secret", str(failure.exception))
         self.assertEqual(self.requests, [])
+
+    def test_same_key_can_recover_across_manual_login_and_oauth_rotation(self):
+        from asxlib.client import AsynxClient
+        direct = AsynxClient(self.base, "sk-fixture")
+        row, _ = tasks._persist_task_intent(
+            direct, {"task_type": "image.generate", "input": {"prompt": "fixture"}},
+            operation="generate", model="fixture", idempotency_key="same-key-order", output_dir=str(self.root),
+        )
+        self.assertEqual(row["credential_scope"], "a" * 64)
+        self.saved(expires_at=0)
+        self.tokens.update(access_token="aat_rotated", refresh_token="art_rotated")
+        browser = config.create_client()
+        self.assertNotEqual(direct.cache_scope, browser.cache_scope)
+        self.assertEqual(direct.submission_scope, browser.submission_scope)
+        with patch.object(tasks, "SUBMISSION_SETTLE_SECONDS", 0):
+            self.assertIsNone(tasks.confirm_submission(browser, row))
+        self.assertTrue(any(path.startswith("/v1/tasks?") and header == "Bearer aat_rotated"
+                            for path, _, header in self.requests))
+        with state.connect_db() as connection:
+            self.assertEqual(state.get_task(connection, local_task_id=row["local_id"])["error"]["code"],
+                             "submission_not_created")
+        rendered = json.dumps(row)
+        for secret in ("sk-fixture", "aat_rotated", "art_rotated"):
+            self.assertNotIn(secret, rendered)
 
 
 if __name__ == "__main__":

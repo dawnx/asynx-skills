@@ -482,7 +482,7 @@ class MockHandler(BaseHTTPRequestHandler):
                 self.server.state.model_requests += 1
             self._ok({"items": [
                 _model("gpt-image-2", mask=True), _model("gemini-3.1-flash-image", mask=False), *MODELS_3D,
-            ]})
+            ], "credential_scope": "a" * 64})
             return
         if path == "/v1/tasks":
             query = parse_qs(parsed.query)

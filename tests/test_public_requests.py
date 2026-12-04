@@ -20,6 +20,7 @@ from asxlib.requests import read_request, submit_request
 class AcceptedLostReplyClient:
     base_url = "https://example.test/api"
     cache_scope = "test-account"
+    submission_scope = "a" * 64
 
     def __init__(self):
         self.submissions = []

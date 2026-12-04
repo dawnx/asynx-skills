@@ -22,7 +22,7 @@ asynx task submit --request-file /absolute/path/request.json --detach --idempote
 
 `--quote` 不创建任务；提交后按返回的 `next_action_args` 继续原任务。`--idempotency-key` 是原请求的标识，原样重试使用同一值；不同请求不能复用。JSON 不注入默认模型、质量或其他 input 参数，也不删除显式值。受理、SQLite 日志、未知提交恢复和下载都与快捷命令使用同一实现。
 
-支持的 envelope 与任务类型见[固定契约](task-contract.md)。参数文件不接受认证、用户/分组、服务地址、请求头或 callback 配置；密钥继续由 `configure` 设置。`input` 的业务约束由服务校验，实际能力以模型说明为准。请求文件最多 1 MiB，不能包含重复 JSON 字段、非有限数或本机内部缓存 token。
+支持的 envelope 与任务类型见[固定契约](task-contract.md)。参数文件不接受认证、用户/分组、服务地址、请求头或 callback 配置；认证由 `login` 管理，开发者也可使用 `configure`。`input` 的业务约束由服务校验，实际能力以模型说明为准。请求文件最多 1 MiB，不能包含重复 JSON 字段、非有限数或本机内部缓存 token。
 
 ## 本地素材先上传
 

@@ -4,7 +4,7 @@
 
 ## 安装
 
-运行环境要求 Python 3.10+。生成图片、视频或 3D 模型通过浏览器登录 LLMAPI 并确认授权；仅使用本地图片处理功能时无需登录。普通用户不需要配置 MCP 或复制 API Key。
+运行环境要求 Python 3.10+。已有 API Key 或浏览器授权时直接沿用；首次连接可在浏览器登录授权，仅持有 Key、没有网页登录权限的用户也可直接配置 Key。无需配置 MCP；仅使用本地图片处理功能时无需凭证。
 
 ### Claude Code
 
@@ -33,7 +33,9 @@ npx skills add dawnx/asynx-skills -g
 
 ### 完成设置
 
-安装后回到 Agent 对话，要求“设置 Asynx”。Agent 准备图片处理依赖并打开浏览器授权页。你只需登录账户，核对所选 Asynx 分组和 Key，再点确认授权；没有可用 Key 时可在确认时创建。授权完成后回到对话，Agent 继续工作。详见[登录与维护](skills/asynx/references/setup.md)。
+安装或升级后回到 Agent 对话，要求“设置 Asynx”。Agent 准备依赖并检查现有配置，已有 Key 或浏览器授权时直接沿用，不要求重新授权。
+
+没有凭证时，可在浏览器登录账户，核对所选 Asynx 分组和 Key 后确认授权；没有可用 Key 时可在确认时创建。如果你只有 Key、没有网页登录权限，告诉 Agent，它会指导你在自己的终端运行 `configure` 输入 Key，无需网页登录，也不要把 Key 发到对话中。详见[登录与维护](skills/asynx/references/setup.md)。
 
 ## 开始使用
 
@@ -66,7 +68,7 @@ npx skills add dawnx/asynx-skills -g
 
 视频支持指定时长、画幅与分辨率，对白、音效或配乐要求可直接写入描述。支持图片与首尾帧输入；视频、音频参考须提供 URL。参数详情见[视频操作](skills/asynx/references/video.md)。
 
-3D 模型可由文字描述或单张图片生成，交付 GLB 文件及预览图，可指定面数上限以及是否生成贴图与 PBR 材质。已生成的模型可检查能否绑定骨骼，再绑定骨骼、套用动画，或转换为 glTF、FBX、USDZ、OBJ、STL、3MF；一个动画任务可同时套用最多 5 个动作、按动作个数计费；骨骼绑定、动画与每次转换均为单独计费的任务。也可重新贴图、重拓扑减面、展开 UV、分割与补全部件，按前左后右四张视角图生成模型，或由一张图生成四视图（可按视角用文字修改，按修改的视角数计费）与 `.splat` 高斯泼溅文件。贴图高清/8K、几何精细、四边面、低多边形、分部件、高级转换与 AI 补全等选项可能在单价之上加价，加价由服务方按模型配置，报价会列出各项加价；所选模型未给某选项定价时提交会被拒绝且不扣费，可去掉该选项或换模型。同一操作有多个可用 3D 模型时须指定模型。参数详情见[3D 模型操作](skills/asynx/references/model3d.md)。
+3D 支持文字、单图或多视图生成，也可做贴图、重拓扑、骨骼绑定、动画与格式转换。流程见 [3D 操作](skills/asynx/references/model3d.md)，具体选项查询当前命令的 `--help`，能力与价格查询服务。
 
 等待中断或下载失败时，可继续获取原结果，无需重新生成。提交被服务拒绝时会明确说明任务未创建、未扣费，以及需要调整参数、处理账户还是稍后再试。提交过程中断、不确定是否成功时，Agent 会先向服务查询原任务，不会重复提交。取消已开始的任务仍可能产生费用。
 
@@ -81,7 +83,7 @@ npx skills add dawnx/asynx-skills -g
 | macOS / Linux | `~/.config/asynx/config.json` |
 | Windows | `%APPDATA%\Asynx\config.json` |
 
-新确认的连接默认长期有效，访问令牌自动刷新；既有带截止时间的连接保留原期限，重新授权后才获得长期连接。关联 Key 仍须有效。需要换账户时重新登录；要求“退出 Asynx”会清除本机浏览器凭据并尝试撤销连接，保留任务和已生成文件。也可在网站的 “个人资料 → [应用授权](https://llmapi.site/profile#authorizations)” 卡片撤销授权。开发者仍可使用 API Key；本地凭证、环境变量覆盖、自托管地址与远程无浏览器环境见[配置与维护](skills/asynx/references/setup.md)。
+新确认的连接默认长期有效，访问令牌自动刷新；既有带截止时间的连接保留原期限，重新授权后才获得长期连接。关联 Key 仍须有效。需要换账户时重新登录；要求“退出 Asynx”会清除本机浏览器凭据并尝试撤销连接，保留任务和已生成文件。也可在网站的 “个人资料 → [应用授权](https://llmapi.site/profile#authorizations)” 卡片撤销授权。仅持有 API Key 的用户无需网页登录；本地凭证、环境变量覆盖、自托管地址与远程无浏览器环境见[配置与维护](skills/asynx/references/setup.md)。
 
 ## 更新与卸载
 
@@ -100,7 +102,7 @@ npx skills add dawnx/asynx-skills -g
 - [操作参考](skills/asynx/references/operations.md)：批量任务、本地图片工具、输入限制与中断恢复。
 - [视频操作](skills/asynx/references/video.md)：视频参数、参考素材与视频批次。
 - [3D 模型操作](skills/asynx/references/model3d.md)：文字或图片生成 GLB 模型，绑定检查、骨骼绑定、动画与格式转换，参数、交付与恢复。
-- [模型与提示词](skills/asynx/references/model-prompting.md)：复杂编辑、多参考图及图文排版的提示词建议。
+- [模型与提示词](skills/asynx/references/model-prompting.md)：模型能力查询、版本核对与在线资料发现。
 - [配置与维护](skills/asynx/references/setup.md)：浏览器登录、依赖设置、自托管地址、诊断与更新。
 
 需要接入自有工作流或工作台时，可调用公开 API 或封装脚本命令。任务应通过公开接口管理，请勿直接操作 Skill 的数据库；密钥交由可信后端或本地程序保管。
@@ -110,7 +112,7 @@ npx skills add dawnx/asynx-skills -g
 
 `skills/asynx/runtime/asxlib` 是唯一客户端实现；Skill 脚本仅加载它。复制完整 Skill 即可执行，不依赖尚未发布的包或相邻开发仓库。`python -m pip install ./skills/asynx/runtime` 可在虚拟环境安装 `asynx` 命令；正式发行同时提供 runtime wheel。独立包和 Skill 都沿用原配置、任务记录、Pillow 与缓存目录。
 
-从 `asynx-image` 升级须通过原渠道移除旧安装，再安装 `asynx`，不能只执行旧名称的 update。`skills` 用户运行 `npx skills remove asynx-image -g` 后再运行本页安装命令；Claude 插件更新后入口为 `/asynx:asynx`；手动安装替换 Skill 文件夹即可。**不要删除用户目录中的配置或状态。** 完整步骤与 Windows 命令见[迁移与独立安装](skills/asynx/references/setup.md#从-asynx-image-迁移)。这次布局改变尚须随新的正式发行发布，既有 v0.7.2 Tag 不包含新目录。
+从 `asynx-image` 升级须通过原渠道移除旧安装，再安装 `asynx`，不能只执行旧名称的 update。`skills` 用户运行 `npx skills remove asynx-image -g` 后再运行本页安装命令；Claude 插件更新后入口为 `/asynx:asynx`；手动安装替换 Skill 文件夹即可。**不要删除用户目录中的配置或状态。** 完整步骤与 Windows 命令见[安装与迁移](https://docs.llmapi.site/zh/guide/agent-skill-asynx.md) 和 [独立 runtime](https://docs.llmapi.site/zh/guide/asynx-runtime.md#updates)。这次布局改变尚须随新的正式发行发布，既有 v0.7.2 Tag 不包含新目录。
 
 Skill 独立完成浏览器登录、上传、任务与下载。Claude Code 插件包同时附带可选远程 MCP 配置，支持该配置的宿主自动加载服务地址，再由用户授权；单独安装 Skill 无需安装或配置 MCP。连接与凭证边界见 [MCP](skills/asynx/references/mcp.md)。通用 API 参数使用 `asynx task submit --request-file request.json`，保留同样的幂等、恢复与报价路径，见[通用请求](skills/asynx/references/requests.md)。
 
@@ -132,3 +134,15 @@ ASYNX_TEST_WHEEL=/tmp/asynx-wheels/asynx_runtime-0.7.2-py3-none-any.whl python3 
 ```
 
 `ASYNX_TEST_WHEEL` 指向本次构建的明确 wheel；安装入口测试在临时环境实际安装该 wheel，验证 console/module/独立 Skill，未提供时只跳过 wheel 安装部分。
+
+## 精简 Skill 与命令手册
+
+`SKILL.md` 只保留执行、恢复、交付与按需路由；本地参考保留复杂操作的关键衔接。参数以当前 CLI 的 `--help` 为准，模型能力与价格通过已授权服务查询。在线文档由 [llms.txt](https://docs.llmapi.site/llms.txt) 发现，不是每次生成的前置步骤。
+
+维护者从明确选定的 runtime 导出命令定义，交给文档仓库显式导入：
+
+```bash
+python3 scripts/export-cli-reference.py /absolute/path/asynx-cli-reference.json
+```
+
+导出不读取用户凭据、不联网、不执行任务；快照包含 runtime/API 版本和定义源码摘要。发行流程随 wheel 附带该 JSON。文档构建只读取审核后的快照，按命令生成页面，不访问开发机相邻仓库。在线手册与本机版本不同时，本地帮助优先；不能仅按网站新增参数调用旧 runtime。

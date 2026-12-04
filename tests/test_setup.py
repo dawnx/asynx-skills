@@ -73,6 +73,7 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(result["pillow"]["version"], "11.0.0")
         self.assertTrue(result["pillow"]["installed_now"])
         self.assertTrue(result["configured"])
+        self.assertIsNone(result["next_action_args"])
         self.assertIn(str(CLI), result["login_command"])
         self.assertNotIn(self.secret, json.dumps(result))
 
@@ -88,6 +89,25 @@ class SetupTests(unittest.TestCase):
         self.assertFalse(result["pillow"]["installed_now"])
         self.assertFalse(result["configured"])
         self.assertEqual(result["next_action_args"], ["login"])
+
+    def test_malformed_manual_key_guides_configuration_without_browser_sign_in(self) -> None:
+        # Key-only users may not have permission to sign in to the website.
+        secret = "sk-invalid key"
+        path = self.root / "config.json"
+        saved = json.dumps({"api_key": secret})
+        for source in ("environment", "config_file"):
+            path.write_text(saved, encoding="utf-8")
+            with (
+                self.subTest(source=source),
+                patch.dict(os.environ, {"ASYNX_API_KEY": secret if source == "environment" else ""}),
+                patch.object(dependencies, "pillow_version", return_value="10.4.0"),
+            ):
+                result = dependencies.setup()
+                self.assertFalse(result["configured"])
+                self.assertEqual(result["credential_source"], source)
+                self.assertEqual(result["next_action_args"], ["config", "status"])
+                self.assertEqual(path.read_text(encoding="utf-8"), saved)
+                self.assertNotIn(secret, json.dumps(result))
 
     def test_failed_installation_names_the_manual_command_and_hides_pip_output(self) -> None:
         cases = {

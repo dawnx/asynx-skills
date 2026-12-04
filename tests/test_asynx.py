@@ -86,7 +86,8 @@ class FakeAsynxHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         if self.path == "/v1/tasks/models":
-            self._json(200, {"items": [model("gpt-image-2", mask=True), model("gemini-3.1-flash-image")]})
+            self._json(200, {"items": [model("gpt-image-2", mask=True), model("gemini-3.1-flash-image")],
+                             "credential_scope": "a" * 64})
             return
         if self.path.startswith("/v1/tasks?"):
             # The exact-key lookup: the task this key created, or no items.
@@ -239,6 +240,7 @@ class UnitTestCase(unittest.TestCase):
                             request={"task_type": "image.generate", "input": {"prompt": "恢复"}},
                             output_dir=str(Path(directory) / "outputs"),
                             base_url=client.base_url,
+                            credential_scope=client.submission_scope,
                             status="submitting",
                         )
                         connection.commit()

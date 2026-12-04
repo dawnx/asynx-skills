@@ -665,6 +665,7 @@ def _persist_task_intent(
         if output_dir == DEFAULT_OUTPUT_DIR
         else str(Path(output_dir).expanduser().resolve())
     )
+    credential_scope = client.submission_scope
     connection = connect_ledger_db()
     try:
         row = create_task_intent(
@@ -675,9 +676,17 @@ def _persist_task_intent(
             request=body,
             output_dir=resolved_output_dir,
             base_url=client.base_url,
+            credential_scope=credential_scope,
             local_id=local_id,
             status="submitting",
         )
+        if str(row["local_id"]) != local_id and not row.get("remote_task_id"):
+            if row.get("status") == "submitting":
+                require_submission_identity(client, row)
+            else:
+                # A recorded refusal did not create a task; an explicit retry may use a new key.
+                row = update_task(connection, str(row["local_id"]),
+                                  credential_scope=credential_scope, base_url=client.base_url)
         earlier = (
             dict(row)
             if str(row["local_id"]) != local_id
@@ -882,6 +891,32 @@ def _not_created_payload(row: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
+def require_submission_identity(client: AsynxClient, row: dict[str, Any]) -> None:
+    """An empty lookup only settles a task under the original service and credential."""
+    scope = row.get("credential_scope")
+    if (row.get("base_url") and row["base_url"] != client.base_url) or (
+        scope and scope != client.submission_scope
+    ):
+        raise AsxError(
+            "当前账户、Key 或服务地址与提交此任务时不同。请切回原账户和 Key 后恢复；原提交仍未确认，请勿重新生成。",
+            code="submission_identity_mismatch", next_step="fix_account",
+            details={"local_id": row["local_id"], "next_action_args": ["task", "recover", row["local_id"]]},
+        )
+    if not scope:
+        raise AsxError(
+            "这条旧记录未保存提交时的账户和 Key，无法安全自动恢复。请在网站核对原任务，或联系服务支持；请勿重新生成。",
+            code="submission_identity_unknown", next_step="contact_support",
+            details={"local_id": row["local_id"]},
+        )
+
+
+def find_submission_for_row(
+    client: AsynxClient, row: dict[str, Any]
+) -> tuple[dict[str, Any] | None, str | None]:
+    require_submission_identity(client, row)
+    return client.find_submission(str(row["idempotency_key"]))
+
+
 def confirm_submission(client: AsynxClient, row: dict[str, Any]) -> dict[str, Any] | None:
     """Settle an unbound submission by asking the service, never by sending it again.
 
@@ -890,7 +925,7 @@ def confirm_submission(client: AsynxClient, row: dict[str, Any]) -> dict[str, An
     may still be in flight.
     """
     local_id = str(row["local_id"])
-    task, request_id = client.find_submission(str(row["idempotency_key"]))
+    task, request_id = find_submission_for_row(client, row)
     if task is not None:
         return _bind_submission(client, local_id, task, request_id)
     if still_settling(row):
@@ -1465,7 +1500,7 @@ def submit_prepared(
             found, request_id = client.task(str(local_row["remote_task_id"]))
         elif earlier is not None:
             # This key was sent before without an answer: ask what became of it.
-            found, request_id = client.find_submission(idempotency_key)
+            found, request_id = find_submission_for_row(client, local_row)
             in_flight = found is None and still_settling(earlier)
         if found is None:
             # The ledger keeps the body as built; local images are uploaded on the way out.

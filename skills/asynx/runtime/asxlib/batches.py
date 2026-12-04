@@ -46,8 +46,10 @@ from .state import (
 )
 from .tasks import (
     download_assets,
+    find_submission_for_row,
     index_downloaded_artifacts,
     quote_payload,
+    require_submission_identity,
     still_settling,
     wait_limit,
 )
@@ -1050,9 +1052,17 @@ def poll_batch(
                     request=body,
                     output_dir=str(batch["output_dir"]),
                     base_url=client.base_url,
+                    credential_scope=client.submission_scope,
                     local_id=local_task_id,
                     status="submitting",
                 )
+                if earlier is not None and not intent.get("remote_task_id"):
+                    if unanswered:
+                        require_submission_identity(client, intent)
+                    else:
+                        intent = update_state_task(connection, local_task_id,
+                                                   credential_scope=client.submission_scope,
+                                                   base_url=client.base_url)
                 if not intent.get("remote_task_id") and intent.get("status") != "submitting":
                     intent = update_state_task(connection, local_task_id, status="submitting")
                 connection.commit()
@@ -1065,7 +1075,7 @@ def poll_batch(
                     task, request_id = client.task(str(intent["remote_task_id"]))
                 elif unanswered:
                     # An earlier attempt got no answer: ask what became of it first.
-                    task, request_id = client.find_submission(str(item["idempotency_key"]))
+                    task, request_id = find_submission_for_row(client, intent)
                     in_flight = task is None and still_settling(earlier)
                 if task is None:
                     # Stored rows keep upload tokens; file IDs exist only in what is sent.
