@@ -229,7 +229,7 @@ class ConfigurationCLITestCase(unittest.TestCase):
                     "-c",
                     (
                         "import sys;"
-                        f"sys.path.insert(0, {str(SCRIPTS.parent / "runtime")!r});"
+                        f"sys.path.insert(0, {str(SCRIPTS.parent / 'runtime')!r});"
                         "from asxlib.config import save_config;"
                         f"save_config({secret!r}, 'https://asynx.llmapi.site/api')"
                     ),

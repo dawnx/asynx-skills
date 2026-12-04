@@ -112,7 +112,7 @@ npx skills add dawnx/asynx-skills -g
 
 `skills/asynx/runtime/asxlib` 是唯一客户端实现；Skill 脚本仅加载它。复制完整 Skill 即可执行，不依赖尚未发布的包或相邻开发仓库。`python -m pip install ./skills/asynx/runtime` 可在虚拟环境安装 `asynx` 命令；正式发行同时提供 runtime wheel。独立包和 Skill 都沿用原配置、任务记录、Pillow 与缓存目录。
 
-从 `asynx-image` 升级须通过原渠道移除旧安装，再安装 `asynx`，不能只执行旧名称的 update。`skills` 用户运行 `npx skills remove asynx-image -g` 后再运行本页安装命令；Claude 插件更新后入口为 `/asynx:asynx`；手动安装替换 Skill 文件夹即可。**不要删除用户目录中的配置或状态。** 完整步骤与 Windows 命令见[安装与迁移](https://docs.llmapi.site/zh/guide/agent-skill-asynx.md) 和 [独立 runtime](https://docs.llmapi.site/zh/guide/asynx-runtime.md#updates)。这次布局改变尚须随新的正式发行发布，既有 v0.7.2 Tag 不包含新目录。
+从 `asynx-image` 升级须通过原渠道移除旧安装，再安装 `asynx`，不能只执行旧名称的 update。`skills` 用户运行 `npx skills remove asynx-image -g` 后再运行本页安装命令；Claude 插件更新后入口为 `/asynx:asynx`；手动安装替换 Skill 文件夹即可。**不要删除用户目录中的配置或状态。** 完整步骤与 Windows 命令见[安装与迁移](https://docs.llmapi.site/zh/guide/agent-skill-asynx.md) 和 [独立 runtime](https://docs.llmapi.site/zh/guide/asynx-runtime.md#updates)。从 v0.7.3 起正式发行包含新目录和独立 runtime wheel；既有 v0.7.2 Tag 不包含这些内容。
 
 Skill 独立完成浏览器登录、上传、任务与下载。Claude Code 插件包同时附带可选远程 MCP 配置，支持该配置的宿主自动加载服务地址，再由用户授权；单独安装 Skill 无需安装或配置 MCP。连接与凭证边界见 [MCP](skills/asynx/references/mcp.md)。通用 API 参数使用 `asynx task submit --request-file request.json`，保留同样的幂等、恢复与报价路径，见[通用请求](skills/asynx/references/requests.md)。
 
@@ -130,7 +130,7 @@ python3 scripts/import-contract.py /absolute/path/versioned-contract-bundle
 
 ```bash
 python3 -m pip wheel --no-deps --wheel-dir /tmp/asynx-wheels ./skills/asynx/runtime
-ASYNX_TEST_WHEEL=/tmp/asynx-wheels/asynx_runtime-0.7.2-py3-none-any.whl python3 -m unittest discover -s tests -q
+ASYNX_TEST_WHEEL=/tmp/asynx-wheels/asynx_runtime-0.7.3-py3-none-any.whl python3 -m unittest discover -s tests -q
 ```
 
 `ASYNX_TEST_WHEEL` 指向本次构建的明确 wheel；安装入口测试在临时环境实际安装该 wheel，验证 console/module/独立 Skill，未提供时只跳过 wheel 安装部分。

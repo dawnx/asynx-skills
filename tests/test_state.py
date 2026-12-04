@@ -7,6 +7,7 @@ import stat
 import sys
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
@@ -87,7 +88,7 @@ class StateTestCase(unittest.TestCase):
 
     def test_v1_upgrade_keeps_unconfirmed_tasks_without_guessing_their_identity(self) -> None:
         database = self.directory / "v1.db"
-        with sqlite3.connect(database) as old:
+        with closing(sqlite3.connect(database)) as old, old:
             old.executescript(state._LEDGER_TABLES.replace(",\n    credential_scope TEXT", "").replace(
                 "user_version = 2", "user_version = 1"))
             old.execute(
