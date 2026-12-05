@@ -392,7 +392,7 @@ def parser(*, prog: str | None = None) -> argparse.ArgumentParser:
     )
     convert.add_argument("--file", help=file_help)
     convert.add_argument("--format", required=True, choices=CONVERT_FORMATS, help="目标格式")
-    advanced = "高级转换参数，任一项即为高级转换（模型定价了 convert_advanced 时另行加价）"
+    advanced = "高级转换参数，设为非默认值即为高级转换（模型定价了 convert_advanced 时另行加价）"
     convert.add_argument("--max-faces", type=int, help=f"面数上限；{advanced}")
     convert.add_argument("--quad", action="store_true", help=f"转为四边面；{advanced}")
     convert.add_argument("--force-symmetry", action="store_true", help=f"强制对称，须与 --quad 同用；{advanced}")

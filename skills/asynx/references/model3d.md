@@ -34,6 +34,8 @@ model rig --file "/absolute/path/robot.glb" --rig-type biped
 model animate --source "<上一步成功的绑定任务 ID>" --animation preset:walk
 ```
 
+动作预设随骨架类型而定：人形（`biped`，默认）用通用预设，如 `preset:idle`、`preset:walk`、`preset:run`、`preset:jump`；四足、六足、八足、蛇形、水生各只有本类型一个预设（`preset:quadruped:walk`、`preset:hexapod:walk`、`preset:octopod:walk`、`preset:serpentine:march`、`preset:aquatic:march`）；`avian` 和 `others` 没有动作预设。不匹配的动作在提交前被拒绝，不扣费。
+
 动画依赖原绑定渠道，不凭名字猜测未确认的动画标识。检查失败、渠道不可用或来源不兼容时说明原因，不能以重新绑定绕过用户范围。需要先审核参考图或绑定结果时，在对应阶段等用户确认。
 
 ## 报价与交付

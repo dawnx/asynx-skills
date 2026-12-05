@@ -91,7 +91,7 @@ PRICED_OPTION_FLAGS = {
     "quad": "--quad",
     "low_poly": "--low-poly",
     "parts": "--parts",
-    "convert_advanced": "高级转换参数（--max-faces、--quad、--texture-size 等任一项）",
+    "convert_advanced": "高级转换参数（--max-faces，或 --quad、--texture-size 等任一项设为非默认值）",
     "ai_completion": "AI 补全（model complete 的默认方式，可改用 --completion quick_cap）",
 }
 _ANIMATION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_-]{0,127}")
@@ -576,10 +576,38 @@ def priced_options(task_type: str, task_input: dict[str, Any]) -> list[str]:
         "quad": geometry.get("topology") == "quad",
         "low_poly": geometry.get("low_poly") is True,
         "parts": geometry.get("parts") is True,
-        "convert_advanced": isinstance(task_input.get("options"), dict) and bool(task_input["options"]),
+        "convert_advanced": isinstance(task_input.get("options"), dict)
+        and any(_advanced_conversion(name, value) for name, value in task_input["options"].items()),
         "ai_completion": task_type == "model.complete" and task_input.get("completion", "ai") == "ai",
     }
     return sorted(name for name, requested in found.items() if requested)
+
+
+# A conversion option at its default keeps the conversion basic; the server
+# prices the same way, and its quote stays the authority.
+_BASIC_CONVERSION_VALUES: dict[str, Any] = {
+    "quad": False,
+    "force_symmetry": False,
+    "flatten_bottom": False,
+    "flatten_bottom_threshold": 0.01,
+    "texture_size": 4096,
+    "texture_format": "jpeg",
+    "pivot_to_center_bottom": False,
+    "scale_factor": 1,
+}
+
+
+def _advanced_conversion(name: str, value: Any) -> bool:
+    if value is None:
+        return False
+    if name not in _BASIC_CONVERSION_VALUES:
+        return True
+    basic = _BASIC_CONVERSION_VALUES[name]
+    if isinstance(basic, bool) or isinstance(value, bool):
+        return value is not basic
+    if isinstance(basic, str):
+        return not isinstance(value, str) or value.casefold() != basic
+    return not isinstance(value, (int, float)) or value != basic
 
 
 def request_units(task_input: dict[str, Any]) -> int:
