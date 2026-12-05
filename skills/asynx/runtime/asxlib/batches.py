@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from . import uploads
+from .billing import customer_currency
 from .client import AsynxClient
 from .config import default_output_root
 from .constants import (
@@ -254,8 +255,13 @@ def quote_batch(client: AsynxClient, template: dict[str, Any], items: list[dict[
     amount = Decimal(0)
     breakdown: list[dict[str, Any]] = []
     payload: dict[str, Any] = {}
+    currency: str | None = None
     for key, (body, count) in groups.items():
         payload = quote_payload(client, body, tasks=count)
+        quoted_currency = payload["quote"]["currency"]
+        if currency is not None and quoted_currency != currency:
+            raise AsxError("批次报价的计费单位不一致，无法合计；请联系服务支持。", code="inconsistent_quote_currency")
+        currency = quoted_currency
         amount += Decimal(payload["quote"]["total_amount"])
         breakdown.append({
             "parameters": {name: value for name, value in json.loads(key).items() if value is not None},
@@ -842,7 +848,7 @@ def _attach_batch_results(
     warnings: list[dict[str, Any]] = []
     seen: set[str] = set()
     template = _template(batch)
-    charged, billed, currency = Decimal(0), 0, "USD"
+    charges: dict[str, tuple[Decimal, int]] = {}
     for row in rows:
         identity = {"sequence": row["sequence"], "task_id": row["task_id"]}
         error = _item_error(row)
@@ -867,9 +873,12 @@ def _attach_batch_results(
         billing = remote.get("billing")
         if isinstance(billing, dict) and billing.get("actual_amount") is not None:
             try:
-                charged += Decimal(str(billing["actual_amount"]))
-                billed += 1
-                currency = str(billing.get("currency") or currency)
+                currency = customer_currency(billing.get("currency"))
+                charged, billed = charges.get(currency, (Decimal(0), 0))
+                amount = Decimal(str(billing["actual_amount"]))
+                if not amount.is_finite() or amount < 0:
+                    raise InvalidOperation
+                charges[currency] = (charged + amount, billed + 1)
             except InvalidOperation:
                 pass
         if remote.get("result_quality") == "degraded":
@@ -894,9 +903,19 @@ def _attach_batch_results(
             "code": "batch_download_incomplete",
             "message": "部分结果尚未完成下载，请继续等待或刷新该批次；请勿重新提交生成任务。",
         })
-    if billed:
-        # What this batch has actually cost so far, from each task's own billing record.
-        summary["billing"] = {"currency": currency, "actual_amount": str(charged), "billed_tasks": billed}
+    totals = [
+        {"currency": currency, "actual_amount": str(charged), "billed_tasks": billed}
+        for currency, (charged, billed) in sorted(charges.items())
+    ]
+    if len(totals) == 1:
+        summary["billing"] = totals[0]
+    elif totals:
+        # Preserve deliverables when historical records contain unrelated units.
+        summary["billing_by_currency"] = totals
+        warnings.append({
+            "code": "mixed_billing_currencies",
+            "message": "任务账单包含不同计费单位，已分别列出，未合并成单一费用。",
+        })
     if failures:
         paused_notice = summary.get("action_required", "") if batch["status"] == "paused" else ""
         summary["action_required"] = (

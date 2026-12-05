@@ -41,7 +41,7 @@ def model(name: str, *, mask: bool = False) -> dict[str, Any]:
         "modality": "image",
         "task_types": ["image.generate", "image.edit"],
         "capabilities": {"task_types": ["image.generate", "image.edit"]},
-        "pricing": {"mode": "per_request", "amount": "0.01", "currency": "USD"},
+        "pricing": {"mode": "per_request", "amount": "0.01", "currency": "CREDITS"},
     }
 
 
@@ -74,11 +74,11 @@ class FakeAsynxHandler(BaseHTTPRequestHandler):
             "model": "gpt-image-2",
             "status": status,
             "deadline_at": "2099-01-01T00:00:00Z",
-            "billing": {"currency": "USD", "status": "reserved", "estimated_amount": "0.01"},
+            "billing": {"currency": "CREDITS", "charge_status": "unbilled", "estimated_amount": "0.01", "actual_amount": None},
         }
         if status == "succeeded":
             payload["result_quality"] = "expected"
-            payload["billing"] = {"currency": "USD", "status": "captured", "captured_amount": "0.01"}
+            payload["billing"] = {"currency": "CREDITS", "charge_status": "paid", "actual_amount": "0.01", "estimated_amount": "0.01"}
             payload["result"] = {
                 "assets": [{"index": 0, "content_type": "image/png", "size_bytes": len(cls.image)}]
             }

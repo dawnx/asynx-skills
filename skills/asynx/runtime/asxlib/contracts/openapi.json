@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Asynx Public Task API",
-    "version": "0.1.33",
+    "version": "0.1.34",
     "description": "Asynchronous media tasks, model discovery, quotes and assets. Native JSON responses use code/message/data/request_id; compatibility routes preserve their provider protocol. Account-specific models and prices must be read at runtime."
   },
   "servers": [
@@ -4587,9 +4587,9 @@
           },
           "currency": {
             "type": "string",
-            "const": "USD",
+            "const": "CREDITS",
             "title": "Currency",
-            "default": "USD"
+            "default": "CREDITS"
           },
           "estimated_amount": {
             "type": "string",
@@ -4637,6 +4637,17 @@
             "type": "integer",
             "title": "Request Units",
             "default": 1
+          },
+          "operation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operation"
           }
         },
         "additionalProperties": false,
@@ -4654,9 +4665,9 @@
         "properties": {
           "currency": {
             "type": "string",
-            "const": "USD",
+            "const": "CREDITS",
             "title": "Currency",
-            "default": "USD"
+            "default": "CREDITS"
           },
           "available_balance": {
             "type": "string",
@@ -5305,7 +5316,8 @@
           "capabilities",
           "pricing"
         ],
-        "title": "PublicModel"
+        "title": "PublicModel",
+        "description": "Legacy LLMAPI website price feed; the currency label remains unchanged."
       },
       "ApiErrorData": {
         "additionalProperties": false,
@@ -5575,9 +5587,9 @@
           },
           "currency": {
             "type": "string",
-            "const": "USD",
+            "const": "CREDITS",
             "title": "Currency",
-            "default": "USD"
+            "default": "CREDITS"
           },
           "charge_amount": {
             "type": "string",
@@ -5987,9 +5999,9 @@
           },
           "currency": {
             "type": "string",
-            "const": "USD",
+            "const": "CREDITS",
             "title": "Currency",
-            "default": "USD"
+            "default": "CREDITS"
           },
           "charge_status": {
             "type": "string",
@@ -6205,7 +6217,7 @@
             "$ref": "#/components/schemas/PublicModelCapabilities"
           },
           "pricing": {
-            "$ref": "#/components/schemas/PricingConfig"
+            "$ref": "#/components/schemas/CreditPricingConfig"
           },
           "image_parameters": {
             "anyOf": [
@@ -6544,6 +6556,9 @@
             "$ref": "#/components/schemas/PerRequestPricing"
           },
           {
+            "$ref": "#/components/schemas/PerOperationPricing"
+          },
+          {
             "$ref": "#/components/schemas/PerImageSizePricing"
           },
           {
@@ -6567,6 +6582,7 @@
           "mapping": {
             "per_duration": "#/components/schemas/PerDurationPricing",
             "per_image_size": "#/components/schemas/PerImageSizePricing",
+            "per_operation": "#/components/schemas/PerOperationPricing",
             "per_request": "#/components/schemas/PerRequestPricing",
             "per_token": "#/components/schemas/PerTokenPricing",
             "per_video_duration": "#/components/schemas/PerVideoDurationPricing",
@@ -7882,6 +7898,47 @@
         ],
         "title": "ImageResultCount"
       },
+      "CreditPricingConfig": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CreditPerRequestPricing"
+          },
+          {
+            "$ref": "#/components/schemas/CreditPerOperationPricing"
+          },
+          {
+            "$ref": "#/components/schemas/CreditPerImageSizePricing"
+          },
+          {
+            "$ref": "#/components/schemas/CreditPerDurationPricing"
+          },
+          {
+            "$ref": "#/components/schemas/CreditPerVideoDurationPricing"
+          },
+          {
+            "$ref": "#/components/schemas/CreditPerVideoReferencePricing"
+          },
+          {
+            "$ref": "#/components/schemas/CreditPerVideoTokenPricing"
+          },
+          {
+            "$ref": "#/components/schemas/CreditPerTokenPricing"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "mode",
+          "mapping": {
+            "per_duration": "#/components/schemas/CreditPerDurationPricing",
+            "per_image_size": "#/components/schemas/CreditPerImageSizePricing",
+            "per_operation": "#/components/schemas/CreditPerOperationPricing",
+            "per_request": "#/components/schemas/CreditPerRequestPricing",
+            "per_token": "#/components/schemas/CreditPerTokenPricing",
+            "per_video_duration": "#/components/schemas/CreditPerVideoDurationPricing",
+            "per_video_reference": "#/components/schemas/CreditPerVideoReferencePricing",
+            "per_video_token": "#/components/schemas/CreditPerVideoTokenPricing"
+          }
+        }
+      },
       "ImageParameters": {
         "properties": {
           "image_sizes": {
@@ -8216,6 +8273,39 @@
           "amount"
         ],
         "title": "PerRequestPricing"
+      },
+      "PerOperationPricing": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "per_operation",
+            "title": "Mode"
+          },
+          "operations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/OperationPrice"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/PricedOperation"
+            },
+            "type": "object",
+            "minProperties": 1,
+            "title": "Operations"
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD",
+            "title": "Currency",
+            "default": "USD"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "operations"
+        ],
+        "title": "PerOperationPricing"
       },
       "PerImageSizePricing": {
         "properties": {
@@ -9613,6 +9703,427 @@
         ],
         "title": "ModelSplatInput"
       },
+      "CreditPerRequestPricing": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "per_request",
+            "title": "Mode"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount"
+          },
+          "surcharges": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+                },
+                "propertyNames": {
+                  "$ref": "#/components/schemas/PricedOption"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surcharges"
+          },
+          "currency": {
+            "type": "string",
+            "const": "CREDITS",
+            "title": "Currency",
+            "default": "CREDITS"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "amount"
+        ],
+        "title": "CreditPerRequestPricing"
+      },
+      "CreditPerOperationPricing": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "per_operation",
+            "title": "Mode"
+          },
+          "operations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/OperationPrice"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/PricedOperation"
+            },
+            "type": "object",
+            "minProperties": 1,
+            "title": "Operations"
+          },
+          "currency": {
+            "type": "string",
+            "const": "CREDITS",
+            "title": "Currency",
+            "default": "CREDITS"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "operations"
+        ],
+        "title": "CreditPerOperationPricing"
+      },
+      "CreditPerImageSizePricing": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "per_image_size",
+            "title": "Mode"
+          },
+          "prices": {
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+            },
+            "type": "object",
+            "title": "Prices"
+          },
+          "currency": {
+            "type": "string",
+            "const": "CREDITS",
+            "title": "Currency",
+            "default": "CREDITS"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "prices"
+        ],
+        "title": "CreditPerImageSizePricing"
+      },
+      "CreditPerDurationPricing": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "per_duration",
+            "title": "Mode"
+          },
+          "price_per_second": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Price Per Second"
+          },
+          "max_duration_seconds": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Duration Seconds"
+          },
+          "max_charge": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Charge"
+          },
+          "currency": {
+            "type": "string",
+            "const": "CREDITS",
+            "title": "Currency",
+            "default": "CREDITS"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "price_per_second"
+        ],
+        "title": "CreditPerDurationPricing"
+      },
+      "CreditPerVideoDurationPricing": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "per_video_duration",
+            "title": "Mode"
+          },
+          "rates": {
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+            },
+            "type": "object",
+            "title": "Rates"
+          },
+          "max_duration_seconds": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Duration Seconds"
+          },
+          "max_charges": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Charges"
+          },
+          "currency": {
+            "type": "string",
+            "const": "CREDITS",
+            "title": "Currency",
+            "default": "CREDITS"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "rates"
+        ],
+        "title": "CreditPerVideoDurationPricing"
+      },
+      "CreditPerVideoReferencePricing": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "per_video_reference",
+            "title": "Mode"
+          },
+          "formula_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Formula Version",
+            "default": 1
+          },
+          "rates": {
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+            },
+            "type": "object",
+            "title": "Rates"
+          },
+          "max_input_seconds": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Input Seconds"
+          },
+          "max_duration_seconds": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Duration Seconds"
+          },
+          "max_charges": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Charges"
+          },
+          "currency": {
+            "type": "string",
+            "const": "CREDITS",
+            "title": "Currency",
+            "default": "CREDITS"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "rates"
+        ],
+        "title": "CreditPerVideoReferencePricing"
+      },
+      "CreditPerVideoTokenPricing": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "per_video_token",
+            "title": "Mode"
+          },
+          "token_metric": {
+            "type": "string",
+            "enum": [
+              "total_tokens",
+              "input_tokens",
+              "output_tokens"
+            ],
+            "title": "Token Metric",
+            "default": "total_tokens"
+          },
+          "tokens_per_unit": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Tokens Per Unit",
+            "default": 1000
+          },
+          "rates": {
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+            },
+            "type": "object",
+            "title": "Rates"
+          },
+          "max_charges": {
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+            },
+            "type": "object",
+            "title": "Max Charges"
+          },
+          "currency": {
+            "type": "string",
+            "const": "CREDITS",
+            "title": "Currency",
+            "default": "CREDITS"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "rates",
+          "max_charges"
+        ],
+        "title": "CreditPerVideoTokenPricing"
+      },
+      "CreditPerTokenPricing": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "per_token",
+            "title": "Mode"
+          },
+          "input_price_per_1k": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Input Price Per 1K"
+          },
+          "output_price_per_1k": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Output Price Per 1K"
+          },
+          "tokens_per_unit": {
+            "type": "integer",
+            "const": 1000,
+            "title": "Tokens Per Unit",
+            "default": 1000
+          },
+          "max_input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Input Tokens"
+          },
+          "max_output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Output Tokens"
+          },
+          "max_charge": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Charge"
+          },
+          "currency": {
+            "type": "string",
+            "const": "CREDITS",
+            "title": "Currency",
+            "default": "CREDITS"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "input_price_per_1k",
+          "output_price_per_1k"
+        ],
+        "title": "CreditPerTokenPricing"
+      },
       "GeminiInlineData": {
         "properties": {
           "mimeType": {
@@ -9696,6 +10207,57 @@
           "speed_turbo",
           "texture_8k",
           "texture_hd"
+        ]
+      },
+      "OperationPrice": {
+        "properties": {
+          "amount": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount"
+          },
+          "surcharges": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+                },
+                "propertyNames": {
+                  "$ref": "#/components/schemas/PricedOption"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surcharges"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "title": "OperationPrice"
+      },
+      "PricedOperation": {
+        "type": "string",
+        "enum": [
+          "model.generate",
+          "model.convert",
+          "model.rig_check",
+          "model.rig",
+          "model.retarget",
+          "model.texture",
+          "model.retopology",
+          "model.uv",
+          "model.segment",
+          "model.complete",
+          "model.multiview",
+          "model.multiview_edit",
+          "model.splat"
         ]
       },
       "ImageActionSource": {

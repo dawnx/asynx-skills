@@ -55,7 +55,7 @@ def _model3d(name: str, *task_types: str, pricing: dict[str, Any] | None = None)
         "modality": "model",
         "task_types": list(task_types),
         "capabilities": {"task_types": list(task_types)},
-        "pricing": pricing or {"mode": "per_request", "amount": "0.20000000", "currency": "USD"},
+        "pricing": pricing or {"mode": "per_request", "amount": "0.20000000", "currency": "CREDITS"},
     }
 
 
@@ -68,7 +68,7 @@ MODEL_TOOL_TASK_TYPES = (
 )
 # The tools entry prices each operation on its own.
 MODEL_TOOLS = _model3d("tripo-tools", *MODEL_TOOL_TASK_TYPES, pricing={
-    "mode": "per_operation", "currency": "USD",
+    "mode": "per_operation", "currency": "CREDITS",
     "operations": {
         task_type: {"amount": "0.20"} for task_type in MODEL_TOOL_TASK_TYPES
     } | {
@@ -157,7 +157,7 @@ def _model(name: str, *, mask: bool) -> dict[str, Any]:
         "modality": "image",
         "task_types": ["image.generate", "image.edit"],
         "capabilities": {"task_types": ["image.generate", "image.edit"]},
-        "pricing": {"mode": "per_request", "amount": "0.01000000", "currency": "USD"},
+        "pricing": {"mode": "per_request", "amount": "0.01000000", "currency": "CREDITS"},
         "official_discount_percent": None,
     }
 
@@ -300,11 +300,10 @@ def _public_task(task: dict[str, Any], base_url: str) -> dict[str, Any]:
         "result": None,
         "error": None,
         "billing": {
-            "currency": "USD",
-            "status": "captured" if status == "succeeded" else "released" if status in {"failed", "canceled"} else "reserved",
+            "currency": "CREDITS",
+            "charge_status": "paid" if status == "succeeded" else "unbilled",
             "estimated_amount": "0.01000000",
-            "captured_amount": "0.01000000" if status == "succeeded" else "0.00000000",
-            "released_amount": "0.01000000" if status in {"failed", "canceled"} else "0.00000000",
+            "actual_amount": "0.01000000" if status == "succeeded" else "0.00000000" if status in {"failed", "canceled"} else None,
         },
     }
     if status == "succeeded":

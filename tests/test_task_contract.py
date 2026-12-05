@@ -697,11 +697,12 @@ class TaskContractTests(unittest.TestCase):
             price = "0.13" if body["input"].get("image_size") == "2K" else "0.10"
             # The request names no model; the quote reports the one the service would use.
             self.assertNotIn("model", body)
-            return {"model": "service-default", "currency": "USD", "charge_amount": price}, "quote"
+            return {"model": "service-default", "currency": "CREDITS", "charge_amount": price}, "quote"
 
         self.client.quote = quote
         single, code = self.execute(["generate", "--prompt", "cat", "--quote"])
         self.assertEqual((code, single["submitted"], single["quote"]["total_amount"]), (0, False, "0.10"))
+        self.assertEqual(single["quote"]["currency"], "CREDITS")
         items = self.root / "items.json"
         items.write_text(json.dumps(["a", "b", {"prompt": "c", "image_size": "2K"}]), encoding="utf-8")
         batch, code = self.execute(["batch", "create", "--items-file", str(items), "--quote"])
@@ -710,6 +711,62 @@ class TaskContractTests(unittest.TestCase):
         self.assertEqual(self.client.submitted, [])
         self.assertEqual(tasks.local_tasks_payload()["tasks"], [])
         self.assertEqual(batches.list_batches()["batches"], [])
+
+    def test_legacy_bill_and_current_bill_sum_as_credits_without_scaling(self):
+        # Upgrading must preserve historical balances and fractional charges.
+        batch_id = self.batch(2)
+        original = self.client.task
+
+        def priced_task(task_id, *, wait=0):
+            task, request_id = original(task_id, wait=wait)
+            task["billing"] = {
+                "currency": "USD" if task_id == "task_1" else "CREDITS",
+                "charge_status": "paid", "estimated_amount": "0.125",
+                "actual_amount": "0.085" if task_id == "task_1" else "0.125",
+            }
+            return task, request_id
+
+        with patch.object(self.client, "task", side_effect=priced_task):
+            batches.poll_batch(self.client, batch_id)
+        result = batches.batch_status(batch_id)["batch"]
+        self.assertEqual(result["billing"], {
+            "currency": "CREDITS", "actual_amount": "0.210", "billed_tasks": 2,
+        })
+        self.assertEqual(len(result["files"]), 2)
+        historical = tasks.local_task_status("task_1")["task"]
+        self.assertEqual(historical["billing"]["currency"], "CREDITS")
+        self.assertEqual(historical["billing"]["actual_amount"], "0.085")
+        with state.connect_db() as connection:
+            stored = state.get_task(connection, remote_task_id="task_1")
+        self.assertEqual(stored["billing"]["currency"], "USD")
+        self.assertEqual(len(self.client.submitted), 2)
+        # An unrelated unit stays separate while all generated files remain available.
+        with state.connect_db() as connection:
+            foreign = state.get_task(connection, remote_task_id="task_2")
+            remote = foreign["remote"]
+            remote["billing"]["currency"] = "EUR"
+            state.update_task(connection, foreign["local_id"], remote=remote)
+            connection.commit()
+        mixed = batches.batch_status(batch_id)["batch"]
+        self.assertNotIn("billing", mixed)
+        self.assertEqual(mixed["billing_by_currency"], [
+            {"currency": "CREDITS", "actual_amount": "0.085", "billed_tasks": 1},
+            {"currency": "EUR", "actual_amount": "0.125", "billed_tasks": 1},
+        ])
+        self.assertEqual(mixed["files"], result["files"])
+
+    def test_batch_quote_refuses_to_add_unrelated_units(self):
+        # A new currency must not silently use the last quote's label for a mixed total.
+        quotes = iter([
+            ({"currency": "CREDITS", "charge_amount": "0.085"}, None),
+            ({"currency": "EUR", "charge_amount": "0.125"}, None),
+        ])
+        self.client.quote = lambda body: next(quotes)
+        with self.assertRaises(AsxError) as failure:
+            batches.quote_batch(self.client, {"task_type": "image.generate", "input": {}},
+                                [{"prompt": "a"}, {"prompt": "b", "image_size": "2K"}], 2)
+        self.assertEqual(failure.exception.code, "inconsistent_quote_currency")
+        self.assertEqual(self.client.submitted, [])
 
     def test_wait_limit_returns_the_running_task_without_cancelling_it(self):
         # A host that kills long commands gets a resumable answer instead of no output.

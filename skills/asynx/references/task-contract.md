@@ -2,7 +2,7 @@
 
 本文件从已固定版本的公开 OpenAPI 生成，不手工维护。
 
-API 版本：`0.1.33`；契约格式：`1`。
+API 版本：`0.1.34`；契约格式：`1`。
 
 `task submit --request-file request.json` 接受 `task_type`、`model`、`input`、`metadata`、`asset_delivery`；不接受身份、分组、服务地址、认证及 callback 配置。`input` 由服务校验，省略字段保持省略。
 

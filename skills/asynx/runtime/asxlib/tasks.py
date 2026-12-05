@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from . import uploads
+from .billing import customer_amounts, customer_currency
 from .client import AsynxClient
 from .config import default_output_root, max_wait_seconds
 from .constants import (
@@ -611,7 +612,7 @@ def _local_task_payload(row: dict[str, Any]) -> dict[str, Any]:
         "created_at": row.get("created_at"),
         "updated_at": row.get("updated_at"),
         "last_polled": row.get("last_polled"),
-        "billing": row.get("billing"),
+        "billing": customer_amounts(row.get("billing")),
         "error": row.get("error"),
     }
     if isinstance(remote, dict):
@@ -1140,7 +1141,7 @@ def task_payload(
         "task_type": task.get("task_type"),
         "model": task.get("model"),
         "result_quality": task.get("result_quality"),
-        "billing": task.get("billing"),
+        "billing": customer_amounts(task.get("billing")),
         "request_id": request_id,
         "schema_version": 1,
         "local_id": local_id,
@@ -1299,15 +1300,17 @@ def quote_payload(client: AsynxClient, body: dict[str, Any], *, tasks: int = 1) 
     data, request_id = client.quote(uploads.materialize(client, body))
     try:
         amount = Decimal(str(data["charge_amount"]))
+        if not amount.is_finite() or amount < 0:
+            raise InvalidOperation
     except (KeyError, InvalidOperation, ValueError) as exc:
         raise AsxError("服务返回的报价不完整，请稍后重试；若持续出现，请联系服务支持。", code="invalid_quote_response") from exc
     quote: dict[str, Any] = {
         "model": data.get("model") or body.get("model"),
-        "currency": data.get("currency") or "USD",
+        "currency": customer_currency(data.get("currency")),
         "amount_per_task": str(amount),
         "tasks": tasks,
         "total_amount": str(amount * tasks),
-        "pricing": data.get("pricing"),
+        "pricing": customer_amounts(data.get("pricing")),
         "price_source": data.get("price_source"),
         **_surcharge_breakdown(body, data.get("pricing")),
     }
@@ -1581,7 +1584,7 @@ def models_payload(client: AsynxClient, operation: str, *, modality: str = "imag
             continue
         items.append(
             {
-                key: model.get(key)
+                key: customer_amounts(model.get(key)) if key == "pricing" else model.get(key)
                 for key in (
                     "name",
                     "modality",
@@ -1614,11 +1617,17 @@ def history_payload(
     items = data.get("items")
     if not isinstance(items, list):
         raise AsxError("暂时无法读取任务历史，请稍后重试；若持续出现，请联系服务支持。", code="invalid_api_response")
-    readable_items = [
-        {**item, "error": task_error(item["error"], status=item.get("status"))}
-        if isinstance(item, dict) and item.get("error") else item
-        for item in items
-    ]
+    readable_items = []
+    for item in items:
+        if isinstance(item, dict):
+            item = dict(item)
+            if "currency" in item:
+                item["currency"] = customer_currency(item["currency"])
+            if "billing" in item:
+                item["billing"] = customer_amounts(item["billing"])
+            if item.get("error"):
+                item["error"] = task_error(item["error"], status=item.get("status"))
+        readable_items.append(item)
     payload: dict[str, Any] = {"ok": True, "tasks": readable_items}
     next_cursor = data.get("next_cursor")
     if next_cursor:

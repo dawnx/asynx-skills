@@ -308,7 +308,7 @@ class ModelOperationBodyTests(unittest.TestCase):
 
     def test_quote_names_each_surcharge_and_the_units_it_is_multiplied_by(self):
         # Without the breakdown a person cannot tell which option makes a quote dear, or drop it.
-        pricing = {"mode": "per_request", "amount": "0.30", "currency": "USD",
+        pricing = {"mode": "per_request", "amount": "0.30", "currency": "CREDITS",
                    "surcharges": {"texture_hd": "0.10", "quad": "0.05"}}
         self.client.catalog = [{**MODEL_3D, "pricing": pricing}]
         self.client.quote = lambda body: ({"model": "tripo-h3.1", "charge_amount": "0.45", "pricing": pricing}, "quote")

@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "api_version": "0.1.33",
+  "api_version": "0.1.34",
   "files": {
     "openapi.json": {
-      "sha256": "cf3b870e90e09a9a219dcc04fd02ddfddbce42ab9634c5eaedf3bdd1173a15c3"
+      "sha256": "fe1326e0499a0dce3610dd6462e594b12ec2d7e84fa05d2adc896ada9f70ff35"
     },
     "client-contract.json": {
-      "sha256": "645c4f193cd516be8235e280d446d072490cf968638b20fc7f48928120808663"
+      "sha256": "739c3b192c9b4941096f22101d9bc8373f821fda062efe2a939e6ee3755dbab4"
     }
   }
 }

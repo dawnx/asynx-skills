@@ -12,6 +12,16 @@
       "existing_grant_deadlines_preserved": true
     }
   },
+  "billing": {
+    "currency": "CREDITS",
+    "shared_balance": "LLMAPI",
+    "amounts_are_decimal_strings": true,
+    "legacy_public_model_feed": {
+      "path": "/v1/public/models",
+      "currency": "USD",
+      "description": "Historical label for the unchanged LLMAPI website price feed; not a USD exchange rate. Use authenticated /v1/tasks/models and /v1/tasks/quote for credit prices."
+    }
+  },
   "model_guide": {
     "path": "/v1/tasks/models/{model}/guide",
     "fields": [

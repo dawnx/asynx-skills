@@ -39,12 +39,12 @@ class AcceptedLostReplyClient:
         return {
             "id": task_id, "task_type": body["task_type"], "status": "queued",
             "model": body.get("model") or "service-default", "idempotency_key": key,
-            "billing": {"status": "reserved", "currency": "USD", "estimated_amount": "0.01"},
+            "billing": {"charge_status": "unbilled", "currency": "CREDITS", "estimated_amount": "0.01", "actual_amount": None},
         }, "req_get"
 
     def quote(self, body):
         self.quoted = body
-        return {"charge_amount": "0.125", "currency": "USD"}, "req_quote"
+        return {"charge_amount": "0.125", "currency": "CREDITS"}, "req_quote"
 
 
 class PublicRequestTests(unittest.TestCase):
@@ -98,6 +98,7 @@ class PublicRequestTests(unittest.TestCase):
         result, code = submit_request(self.client, self.args("--quote"))
         self.assertEqual(code, 0)
         self.assertEqual(result["quote"]["total_amount"], "0.125")
+        self.assertEqual(result["quote"]["currency"], "CREDITS")
         self.assertFalse(result["submitted"])
         self.assertEqual(self.client.quoted, self.body)
         self.assertEqual(self.client.submissions, [])
