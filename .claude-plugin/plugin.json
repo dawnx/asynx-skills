@@ -1,7 +1,7 @@
 {
   "name": "asynx",
   "description": "通过 Asynx 创作图片、SVG/GIF、视频、语音、音效与 3D 模型，支持编辑、批量任务与中断恢复",
-  "version": "0.7.5",
+  "version": "0.7.6",
   "author": {
     "name": "dawnx"
   },
