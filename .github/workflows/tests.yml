@@ -2,6 +2,8 @@ name: Tests
 
 on:
   push:
+    # A release pushes main and its tag together; the tag is the same commit.
+    branches: ['**']
   pull_request:
 
 permissions:

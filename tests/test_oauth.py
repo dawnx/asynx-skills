@@ -15,7 +15,7 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -25,6 +25,7 @@ RUNTIME = Path(__file__).resolve().parents[1] / "skills/asynx/runtime"
 sys.path.insert(0, str(RUNTIME))
 from asxlib import cli, config, oauth, state, tasks
 from asxlib.errors import AsxError
+from local_http import LocalHTTPServer
 
 
 class OAuthTests(unittest.TestCase):
@@ -89,7 +90,7 @@ class OAuthTests(unittest.TestCase):
                 self.end_headers()
                 self.wfile.write(data)
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server = LocalHTTPServer(("127.0.0.1", 0), Handler)
         thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(self.server.server_close)
@@ -132,7 +133,10 @@ class OAuthTests(unittest.TestCase):
 
     def test_browser_login_validates_callback_pkce_and_stores_secrets_only_in_user_config(self):
         output = io.StringIO()
-        with patch.object(oauth.webbrowser, "open", self.browser()), redirect_stderr(output):
+        # The callback listener must not resolve its own host name: a slow
+        # reverse lookup would hold the login back before the browser opens.
+        with patch.object(oauth.webbrowser, "open", self.browser()), redirect_stderr(output), \
+                patch("socket.getfqdn", side_effect=AssertionError("host name lookup during login")):
             result = oauth.login(base_url=self.base, timeout=5)
         self.browser_thread.join(5)
         self.assertEqual(self.callback_checks, [400, 400, 200])

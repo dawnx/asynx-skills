@@ -8,6 +8,7 @@ import json
 import math
 import os
 import secrets
+import socketserver
 import time
 import webbrowser
 from contextlib import contextmanager
@@ -73,6 +74,14 @@ def credential_lock() -> Iterator[None]:
             else:
                 import fcntl
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+class _LoopbackServer(HTTPServer):
+    def server_bind(self) -> None:
+        # HTTPServer.server_bind resolves the bound address back to a host name,
+        # which can stall login for tens of seconds where reverse lookup is slow.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 def oauth_request(base_url: str, path: str, values: dict[str, Any], *, form: bool = False) -> dict[str, Any]:
@@ -186,7 +195,7 @@ def login(*, base_url: str | None = None, timeout: float = 300, open_browser: bo
             # Acknowledgement only: token exchange and saving happen after this response.
             self.reply_page("denied" if "error" in outcome else "confirmed")
 
-    with HTTPServer(("127.0.0.1", 0), Callback) as server:
+    with _LoopbackServer(("127.0.0.1", 0), Callback) as server:
         server.timeout = 1
         authority = f"127.0.0.1:{server.server_port}"
         redirect = f"http://{authority}{callback_path}"

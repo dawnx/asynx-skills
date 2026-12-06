@@ -6,7 +6,7 @@ import sys
 import tempfile
 import threading
 import unittest
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from unittest.mock import patch
 
@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "skills/asynx/runtime"))
 from asxlib.client import AsynxClient
 from asxlib.errors import AsxError
 from asxlib.media_results import attach_media_details, media_file_info
+from local_http import LocalHTTPServer
 
 # Container-only fixture: metadata helpers deliberately do not decode video frames.
 MP4 = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isommp42" + b"\x00\x00\x00\x0cmdatdata"
@@ -156,7 +157,7 @@ class VideoDownloadTests(unittest.TestCase):
                 self.end_headers()
                 self.wfile.write(MP4)
 
-        servers = [ThreadingHTTPServer(("127.0.0.1", 0), Handler) for _ in range(2)]
+        servers = [LocalHTTPServer(("127.0.0.1", 0), Handler) for _ in range(2)]
         threads = [threading.Thread(target=server.serve_forever, daemon=True) for server in servers]
         for thread in threads:
             thread.start()

@@ -12,11 +12,12 @@ import threading
 import time
 import zipfile
 from datetime import datetime, timedelta, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from audio_fixtures import audio_result
+from local_http import LocalHTTPServer
 
 API_KEY = "asx-mock-test"
 SUNBURST_QUALITIES = ("low", "medium", "high", "xhigh", "max", "auto")
@@ -701,7 +702,7 @@ def re_task(path: str) -> tuple[str, str] | None:
     return None
 
 
-class MockServer(ThreadingHTTPServer):
+class MockServer(LocalHTTPServer):
     daemon_threads = True
 
     def __init__(self, address: tuple[str, int]) -> None:

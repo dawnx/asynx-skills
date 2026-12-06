@@ -7,7 +7,7 @@ import sys
 import tempfile
 import threading
 import unittest
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any, ClassVar
 from unittest.mock import patch
@@ -29,6 +29,7 @@ from asxlib import (
     tasks,
 )
 from asxlib.constants import DEFAULT_BASE_URL
+from local_http import LocalHTTPServer
 
 VALID_PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
@@ -129,7 +130,7 @@ class ServerTestCase(unittest.TestCase):
         FakeAsynxHandler.submission_count = 0
         FakeAsynxHandler.submission = None
         FakeAsynxHandler.idempotency_key = None
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), FakeAsynxHandler)
+        self.server = LocalHTTPServer(("127.0.0.1", 0), FakeAsynxHandler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.cache_directory = tempfile.TemporaryDirectory()
@@ -215,7 +216,7 @@ class UnitTestCase(unittest.TestCase):
             FakeAsynxHandler.lookups = []
             self.addCleanup(setattr, FakeAsynxHandler, "accepted_key", None)
             state_path = Path(directory) / "state.db"
-            server = ThreadingHTTPServer(("127.0.0.1", 0), FakeAsynxHandler)
+            server = LocalHTTPServer(("127.0.0.1", 0), FakeAsynxHandler)
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
@@ -404,7 +405,7 @@ class UnitTestCase(unittest.TestCase):
                 },
                 clear=False,
             ):
-                server = ThreadingHTTPServer(("127.0.0.1", 0), FakeAsynxHandler)
+                server = LocalHTTPServer(("127.0.0.1", 0), FakeAsynxHandler)
                 thread = threading.Thread(target=server.serve_forever, daemon=True)
                 thread.start()
                 try:

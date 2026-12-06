@@ -4,7 +4,7 @@ import json
 import sys
 import threading
 import unittest
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "skills/asynx/runtime"))
 
 from asxlib import AsxError, AsynxClient
 from asxlib.cli import execute, parser
+from local_http import LocalHTTPServer
 
 
 class ModelGuideTests(unittest.TestCase):
@@ -40,7 +41,7 @@ class ModelGuideTests(unittest.TestCase):
                 self.end_headers()
                 self.wfile.write(body)
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server = LocalHTTPServer(("127.0.0.1", 0), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.client = AsynxClient(f"http://127.0.0.1:{self.server.server_port}", "asx-guide-test")

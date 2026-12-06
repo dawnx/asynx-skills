@@ -3,7 +3,7 @@ from __future__ import annotations
 import sys
 import threading
 import unittest
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -11,6 +11,7 @@ ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT / "skills" / "asynx" / "runtime"))
 
 from asxlib import AsxError, AsynxClient
+from local_http import LocalHTTPServer
 
 
 class RedirectHandler(BaseHTTPRequestHandler):
@@ -53,7 +54,7 @@ class ClientRedirectTestCase(unittest.TestCase):
         RedirectHandler.mode = "same_origin"
         RedirectHandler.target = None
         RedirectHandler.requests = []
-        self.servers: list[ThreadingHTTPServer] = []
+        self.servers: list[LocalHTTPServer] = []
         self.threads: list[threading.Thread] = []
 
     def tearDown(self) -> None:
@@ -64,7 +65,7 @@ class ClientRedirectTestCase(unittest.TestCase):
             thread.join(timeout=2)
 
     def _start_server(self) -> str:
-        server = ThreadingHTTPServer(("127.0.0.1", 0), RedirectHandler)
+        server = LocalHTTPServer(("127.0.0.1", 0), RedirectHandler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         self.servers.append(server)

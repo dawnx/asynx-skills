@@ -8,7 +8,7 @@ import tempfile
 import threading
 import time
 import unittest
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import ClassVar
 from unittest.mock import patch
@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "skills/asynx/runtime"))
 from asxlib import tasks
 from asxlib.client import AsynxClient
 from asxlib.constants import TASK_WAIT_SECONDS
+from local_http import LocalHTTPServer
 from test_audit_regressions import FakeClient
 
 
@@ -49,7 +50,7 @@ class WaitRequestTests(unittest.TestCase):
     def test_held_answer_outlasting_the_request_timeout_is_not_a_network_error(self):
         # A healthy long wait must not hit the socket timeout of an ordinary request.
         HoldingHandler.queries = []
-        server = ThreadingHTTPServer(("127.0.0.1", 0), HoldingHandler)
+        server = LocalHTTPServer(("127.0.0.1", 0), HoldingHandler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(thread.join, 2)

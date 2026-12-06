@@ -3,7 +3,7 @@ from __future__ import annotations
 import sys
 import threading
 import unittest
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -11,6 +11,7 @@ ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT / "skills" / "asynx" / "runtime"))
 
 from asxlib import AsxError, AsynxClient
+from local_http import LocalHTTPServer
 
 
 class AssetHandler(BaseHTTPRequestHandler):
@@ -40,7 +41,7 @@ class AssetClientTestCase(unittest.TestCase):
     def setUp(self) -> None:
         AssetHandler.requests = []
         AssetHandler.redirect_target = None
-        self.servers: list[ThreadingHTTPServer] = []
+        self.servers: list[LocalHTTPServer] = []
         self.threads: list[threading.Thread] = []
 
     def tearDown(self) -> None:
@@ -51,7 +52,7 @@ class AssetClientTestCase(unittest.TestCase):
             thread.join(timeout=2)
 
     def _start_server(self) -> str:
-        server = ThreadingHTTPServer(("127.0.0.1", 0), AssetHandler)
+        server = LocalHTTPServer(("127.0.0.1", 0), AssetHandler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         self.servers.append(server)
