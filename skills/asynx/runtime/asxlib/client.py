@@ -360,8 +360,25 @@ class AsynxClient:
         items = data.get("items")
         if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
             raise AsxError("暂时无法获取可用模型列表，请稍后重试；若持续出现，请联系服务支持。", code="invalid_model_catalog")
-        media_models = [item for item in items if item.get("modality") in {"image", "video", "model"}]
+        media_models = [item for item in items if item.get("modality") in {"image", "video", "model", "audio"}]
         return media_models, request_id
+
+    def audio_voices(self, *, model: str | None = None, search: str | None = None, page_token: str | None = None) -> tuple[dict[str, Any], str | None]:
+        query = "&".join(f"{key}={quote(value, safe='')}" for key, value in (
+            ("model", model), ("search", search), ("next_page_token", page_token),
+        ) if value is not None)
+        payload, request_id = self.request_json("GET", "/v1/audio/voices" + ("?" + query if query else ""), retry_safe=True)
+        voices = payload.get("voices")
+        if not isinstance(voices, list) or any(
+            not isinstance(voice, dict) or not isinstance(voice.get("voice_id"), str)
+            or not isinstance(voice.get("name"), str) or not isinstance(voice.get("labels", {}), dict)
+            for voice in voices
+        ) or not isinstance(payload.get("has_more"), bool) or (
+            payload.get("next_page_token") is not None and not isinstance(payload["next_page_token"], str)
+        ):
+            raise AsxError("音色列表格式无效，请稍后重试。", code="invalid_voices_response")
+        return {"ok": True, "voices": [{key: voice[key] for key in ("voice_id", "name", "labels") if key in voice} for voice in voices],
+                "has_more": payload["has_more"], "next_page_token": payload.get("next_page_token")}, request_id
 
     def model_guide(self, model: str, *, examples: bool = False) -> tuple[dict[str, Any], str | None]:
         if not model.strip():

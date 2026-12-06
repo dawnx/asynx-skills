@@ -7,12 +7,14 @@ from pathlib import Path
 from typing import Any
 
 from .errors import AsxError
+from .provider_options import merge_input, parse_extra, validate_extra
+from .requests import _constant, _object
 
 IMAGE_OPTIONS = {"size", "complexity", "background", "output_compression", "moderation",
                  "safety_identifier", "markup", "frame_count", "frame_duration_ms", "svg", "optimize_prompt_options", "extra"}
 
 
-def options_from_args(args: Any) -> dict[str, Any]:
+def options_from_args(args: Any, *, include_extra: bool = True) -> dict[str, Any]:
     options: dict[str, Any] = {}
     path = getattr(args, "params_file", None)
     if path:
@@ -20,18 +22,25 @@ def options_from_args(args: Any) -> dict[str, Any]:
             source = Path(path).expanduser()
             if source.stat().st_size > 65536:
                 raise ValueError("large parameter file")
-            options = json.loads(source.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
+            options = json.loads(source.read_text(encoding="utf-8"), object_pairs_hook=_object, parse_constant=_constant)
+        except (OSError, ValueError, RecursionError) as exc:
             raise AsxError("参数文件须为不超过 64 KiB 的有效 JSON 对象。", code="invalid_image_options") from exc
-        if not isinstance(options, dict) or set(options) - (IMAGE_OPTIONS - {"extra"}):
+        if not isinstance(options, dict) or set(options) - IMAGE_OPTIONS:
             raise AsxError("参数文件包含未知字段；仅支持图片高级参数，不能覆盖任务、认证或服务地址。", code="invalid_image_options")
+        validate_image_options(options)
+        optimization = options.pop("optimize_prompt_options", None)
+        if optimization is not None:
+            options = merge_input(options, {"extra": {"optimize_prompt_options": optimization}})
+    if include_extra and getattr(args, "extra", None) is not None:
+        options = merge_input(options, {"extra": parse_extra(args.extra)})
     for key in IMAGE_OPTIONS - {"svg", "extra", "optimize_prompt_options"}:
         value = getattr(args, key, None)
         if value is not None:
             options[key] = value
     optimization = getattr(args, "optimize_prompt_mode", None)
     if optimization is not None:
-        options["optimize_prompt_options"] = {"mode": optimization}
+        options.pop("optimize_prompt_options", None)
+        options = merge_input(options, {"extra": {"optimize_prompt_options": {"mode": optimization}}})
     svg_model = getattr(args, "svg_model", None)
     svg_effort = getattr(args, "svg_reasoning_effort", None)
     if svg_model is not None or svg_effort is not None:
@@ -50,11 +59,6 @@ def options_from_args(args: Any) -> dict[str, Any]:
     validate_image_options(options)
     if "size" in options and any(getattr(args, key, None) is not None for key in ("image_size", "aspect_ratio")):
         raise AsxError("--size 与 --image-size/--aspect-ratio 不能同时指定。", code="conflicting_image_options")
-    # Normalize explicit overrides before batch merges, so an explicit mode
-    # replaces inherited options without ambiguous duplicate representations.
-    optimization = options.pop("optimize_prompt_options", None)
-    if optimization is not None:
-        options["extra"] = {"optimize_prompt_options": optimization}
     return options
 
 
@@ -72,10 +76,8 @@ def validate_image_options(options: dict[str, Any]) -> None:
         elif key == "optimize_prompt_options":
             valid = _valid_optimization(value)
         elif key == "extra":
-            # Only the generated provider option survives task/batch inheritance.
-            # Parameter files cannot provide extra, and arbitrary fields stay forbidden.
-            valid = (isinstance(value, dict) and set(value) <= {"optimize_prompt_options"}
-                     and (not value or _valid_optimization(value["optimize_prompt_options"])))
+            validate_extra(value)
+            valid = "optimize_prompt_options" not in value or _valid_optimization(value["optimize_prompt_options"])
         elif key == "svg":
             # Keep partial settings until the request is built, so batch overrides
             # can retain an explicitly selected author before applying defaults.
@@ -120,5 +122,5 @@ def resolved_image_options(
             options["size"] = "auto"
     optimization = options.pop("optimize_prompt_options", None)
     if optimization is not None:
-        options["extra"] = {"optimize_prompt_options": optimization}
+        options = merge_input(options, {"extra": {"optimize_prompt_options": optimization}})
     return options

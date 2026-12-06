@@ -342,6 +342,169 @@
         }
       }
     },
+    "/v1/audio/voices": {
+      "get": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "Voices",
+        "operationId": "voices_v1_audio_voices_get",
+        "security": [
+          {
+            "APIKeyBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "model",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "name": "next_page_token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 2048
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Next Page Token"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 100,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "asynx_group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Asynx Group Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "const": "ok",
+                      "default": "ok",
+                      "title": "Code",
+                      "type": "string"
+                    },
+                    "message": {
+                      "default": null,
+                      "title": "Message",
+                      "type": "null"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AudioVoiceListResponse"
+                    },
+                    "request_id": {
+                      "title": "Request Id",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data",
+                    "request_id"
+                  ],
+                  "title": "ApiSuccess[Any]",
+                  "type": "object"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "Request correlation identifier",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "Request correlation identifier",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/files": {
       "post": {
         "tags": [
@@ -4160,6 +4323,39 @@
         ],
         "title": "ErrorResponse"
       },
+      "AudioVoiceListResponse": {
+        "properties": {
+          "voices": {
+            "items": {
+              "$ref": "#/components/schemas/AudioVoiceResponse"
+            },
+            "type": "array",
+            "title": "Voices"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          },
+          "next_page_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Page Token"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "voices",
+          "has_more"
+        ],
+        "title": "AudioVoiceListResponse"
+      },
       "Body_upload_file_v1_files_post": {
         "properties": {
           "file": {
@@ -4324,6 +4520,8 @@
           "task_type": {
             "type": "string",
             "enum": [
+              "audio.speech",
+              "audio.sound_effect",
               "image.generate",
               "image.edit",
               "video.generate",
@@ -5270,6 +5468,7 @@
             "enum": [
               "image",
               "video",
+              "audio",
               "model"
             ],
             "title": "Modality"
@@ -5278,6 +5477,8 @@
             "items": {
               "type": "string",
               "enum": [
+                "audio.speech",
+                "audio.sound_effect",
                 "image.generate",
                 "image.edit",
                 "video.generate",
@@ -5482,6 +5683,32 @@
         ],
         "title": "ErrorBody"
       },
+      "AudioVoiceResponse": {
+        "properties": {
+          "voice_id": {
+            "type": "string",
+            "title": "Voice Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Labels"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "voice_id",
+          "name"
+        ],
+        "title": "AudioVoiceResponse"
+      },
       "TaskListItem": {
         "properties": {
           "asynx_group_id": {
@@ -5524,6 +5751,8 @@
           "task_type": {
             "type": "string",
             "enum": [
+              "audio.speech",
+              "audio.sound_effect",
               "image.generate",
               "image.edit",
               "video.generate",
@@ -5666,6 +5895,12 @@
             "$ref": "#/components/schemas/VideoEditTaskCreate"
           },
           {
+            "$ref": "#/components/schemas/AudioSpeechTaskCreate"
+          },
+          {
+            "$ref": "#/components/schemas/AudioSoundEffectTaskCreate"
+          },
+          {
             "$ref": "#/components/schemas/ModelGenerateTaskCreate"
           },
           {
@@ -5708,6 +5943,8 @@
         "discriminator": {
           "propertyName": "task_type",
           "mapping": {
+            "audio.sound_effect": "#/components/schemas/AudioSoundEffectTaskCreate",
+            "audio.speech": "#/components/schemas/AudioSpeechTaskCreate",
             "image.edit": "#/components/schemas/ImageEditTaskCreate",
             "image.generate": "#/components/schemas/ImageGenerateTaskCreate",
             "model.complete": "#/components/schemas/ModelCompleteTaskCreate",
@@ -6183,6 +6420,7 @@
             "enum": [
               "image",
               "video",
+              "audio",
               "model"
             ],
             "title": "Modality"
@@ -6191,6 +6429,8 @@
             "items": {
               "type": "string",
               "enum": [
+                "audio.speech",
+                "audio.sound_effect",
                 "image.generate",
                 "image.edit",
                 "video.generate",
@@ -6546,6 +6786,9 @@
             "$ref": "#/components/schemas/PublicVideoCapabilities"
           },
           {
+            "$ref": "#/components/schemas/PublicAudioCapabilities"
+          },
+          {
             "$ref": "#/components/schemas/PublicModel3DCapabilities"
           }
         ]
@@ -6560,6 +6803,12 @@
           },
           {
             "$ref": "#/components/schemas/PerImageSizePricing"
+          },
+          {
+            "$ref": "#/components/schemas/PerCharacterPricing"
+          },
+          {
+            "$ref": "#/components/schemas/PerImageMegapixelPricing"
           },
           {
             "$ref": "#/components/schemas/PerDurationPricing"
@@ -6580,7 +6829,9 @@
         "discriminator": {
           "propertyName": "mode",
           "mapping": {
+            "per_character": "#/components/schemas/PerCharacterPricing",
             "per_duration": "#/components/schemas/PerDurationPricing",
+            "per_image_megapixel": "#/components/schemas/PerImageMegapixelPricing",
             "per_image_size": "#/components/schemas/PerImageSizePricing",
             "per_operation": "#/components/schemas/PerOperationPricing",
             "per_request": "#/components/schemas/PerRequestPricing",
@@ -6874,6 +7125,140 @@
           "task_type"
         ],
         "title": "VideoEditTaskCreate"
+      },
+      "AudioSpeechTaskCreate": {
+        "properties": {
+          "asynx_group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asynx Group Id"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "Model name. Omit it to use the default the service has configured for this task type and output format; the response reports the model that was used."
+          },
+          "input": {
+            "$ref": "#/components/schemas/AudioSpeechInput"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          },
+          "callback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskCallbackRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "asset_delivery": {
+            "type": "string",
+            "const": "asynx",
+            "title": "Asset Delivery",
+            "default": "asynx"
+          },
+          "task_type": {
+            "type": "string",
+            "const": "audio.speech",
+            "title": "Task Type"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "input",
+          "task_type"
+        ],
+        "title": "AudioSpeechTaskCreate"
+      },
+      "AudioSoundEffectTaskCreate": {
+        "properties": {
+          "asynx_group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asynx Group Id"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "Model name. Omit it to use the default the service has configured for this task type and output format; the response reports the model that was used."
+          },
+          "input": {
+            "$ref": "#/components/schemas/AudioSoundEffectInput"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          },
+          "callback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskCallbackRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "asset_delivery": {
+            "type": "string",
+            "const": "asynx",
+            "title": "Asset Delivery",
+            "default": "asynx"
+          },
+          "task_type": {
+            "type": "string",
+            "const": "audio.sound_effect",
+            "title": "Task Type"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "input",
+          "task_type"
+        ],
+        "title": "AudioSoundEffectTaskCreate"
       },
       "ModelGenerateTaskCreate": {
         "properties": {
@@ -7761,6 +8146,7 @@
             "enum": [
               "image",
               "video",
+              "audio",
               "model",
               "file"
             ],
@@ -7910,6 +8296,12 @@
             "$ref": "#/components/schemas/CreditPerImageSizePricing"
           },
           {
+            "$ref": "#/components/schemas/CreditPerCharacterPricing"
+          },
+          {
+            "$ref": "#/components/schemas/CreditPerImageMegapixelPricing"
+          },
+          {
             "$ref": "#/components/schemas/CreditPerDurationPricing"
           },
           {
@@ -7928,7 +8320,9 @@
         "discriminator": {
           "propertyName": "mode",
           "mapping": {
+            "per_character": "#/components/schemas/CreditPerCharacterPricing",
             "per_duration": "#/components/schemas/CreditPerDurationPricing",
+            "per_image_megapixel": "#/components/schemas/CreditPerImageMegapixelPricing",
             "per_image_size": "#/components/schemas/CreditPerImageSizePricing",
             "per_operation": "#/components/schemas/CreditPerOperationPricing",
             "per_request": "#/components/schemas/CreditPerRequestPricing",
@@ -8197,6 +8591,27 @@
         ],
         "title": "PublicVideoCapabilities"
       },
+      "PublicAudioCapabilities": {
+        "properties": {
+          "task_types": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "audio.speech",
+                "audio.sound_effect"
+              ]
+            },
+            "type": "array",
+            "title": "Task Types"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_types"
+        ],
+        "title": "PublicAudioCapabilities"
+      },
       "PublicModel3DCapabilities": {
         "properties": {
           "task_types": {
@@ -8336,6 +8751,84 @@
           "prices"
         ],
         "title": "PerImageSizePricing"
+      },
+      "PerCharacterPricing": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "per_character",
+            "title": "Mode"
+          },
+          "price_per_character": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Price Per Character"
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD",
+            "title": "Currency",
+            "default": "USD"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "price_per_character"
+        ],
+        "title": "PerCharacterPricing"
+      },
+      "PerImageMegapixelPricing": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "per_image_megapixel",
+            "title": "Mode"
+          },
+          "first_output_megapixel_price": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "First Output Megapixel Price"
+          },
+          "additional_output_megapixel_price": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Additional Output Megapixel Price"
+          },
+          "input_megapixel_price": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Input Megapixel Price"
+          },
+          "max_output_megapixels": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Max Output Megapixels"
+          },
+          "max_input_megapixels": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Max Input Megapixels"
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD",
+            "title": "Currency",
+            "default": "USD"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "first_output_megapixel_price",
+          "additional_output_megapixel_price",
+          "input_megapixel_price",
+          "max_output_megapixels",
+          "max_input_megapixels"
+        ],
+        "title": "PerImageMegapixelPricing"
       },
       "PerDurationPricing": {
         "properties": {
@@ -9228,6 +9721,159 @@
         ],
         "title": "VideoEditInput"
       },
+      "AudioSpeechInput": {
+        "properties": {
+          "output_format": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32,
+                "pattern": "^(?:mp3_[0-9]+_[0-9]+|wav_[0-9]+)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Format"
+          },
+          "extra": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Extra"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 100000,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "voice_id": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9_-]+$",
+            "title": "Voice Id"
+          },
+          "language_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language Code"
+          },
+          "voice_settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AudioVoiceSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4294967295.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text",
+          "voice_id"
+        ],
+        "title": "AudioSpeechInput"
+      },
+      "AudioSoundEffectInput": {
+        "properties": {
+          "output_format": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32,
+                "pattern": "^(?:mp3_[0-9]+_[0-9]+|wav_[0-9]+)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Format"
+          },
+          "extra": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Extra"
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 32000,
+            "minLength": 1,
+            "title": "Prompt"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 3600.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "loop": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loop"
+          },
+          "prompt_influence": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Influence"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "prompt"
+        ],
+        "title": "AudioSoundEffectInput"
+      },
       "ModelGenerateInput": {
         "properties": {
           "mode": {
@@ -9811,6 +10457,84 @@
         ],
         "title": "CreditPerImageSizePricing"
       },
+      "CreditPerCharacterPricing": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "per_character",
+            "title": "Mode"
+          },
+          "price_per_character": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Price Per Character"
+          },
+          "currency": {
+            "type": "string",
+            "const": "CREDITS",
+            "title": "Currency",
+            "default": "CREDITS"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "price_per_character"
+        ],
+        "title": "CreditPerCharacterPricing"
+      },
+      "CreditPerImageMegapixelPricing": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "per_image_megapixel",
+            "title": "Mode"
+          },
+          "first_output_megapixel_price": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "First Output Megapixel Price"
+          },
+          "additional_output_megapixel_price": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Additional Output Megapixel Price"
+          },
+          "input_megapixel_price": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Input Megapixel Price"
+          },
+          "max_output_megapixels": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Max Output Megapixels"
+          },
+          "max_input_megapixels": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Max Input Megapixels"
+          },
+          "currency": {
+            "type": "string",
+            "const": "CREDITS",
+            "title": "Currency",
+            "default": "CREDITS"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "first_output_megapixel_price",
+          "additional_output_megapixel_price",
+          "input_megapixel_price",
+          "max_output_megapixels",
+          "max_input_megapixels"
+        ],
+        "title": "CreditPerImageMegapixelPricing"
+      },
       "CreditPerDurationPricing": {
         "properties": {
           "mode": {
@@ -10362,6 +11086,75 @@
           "url"
         ],
         "title": "VideoInputReference"
+      },
+      "AudioVoiceSettings": {
+        "properties": {
+          "stability": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stability"
+          },
+          "similarity_boost": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Similarity Boost"
+          },
+          "style": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style"
+          },
+          "speed": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speed"
+          },
+          "use_speaker_boost": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Use Speaker Boost"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AudioVoiceSettings"
       },
       "ModelViews": {
         "properties": {
@@ -10947,6 +11740,7 @@
       "ImageAction": {
         "type": "string",
         "enum": [
+          "select",
           "upscale",
           "variation",
           "reroll",

@@ -16,6 +16,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+from audio_fixtures import audio_result
+
 API_KEY = "asx-mock-test"
 SUNBURST_QUALITIES = ("low", "medium", "high", "xhigh", "max", "auto")
 PNG = base64.b64decode(
@@ -146,6 +148,10 @@ def _default_model(body: dict[str, Any]) -> str:
     task_input = body.get("input") if isinstance(body.get("input"), dict) else {}
     if task_type.startswith("video."):
         return "MiniMax-H3"
+    if task_type == "audio.speech":
+        return "eleven-multilingual-v2"
+    if task_type == "audio.sound_effect":
+        return "eleven-sound-effects-v2"
     if task_type.startswith("image.") and task_input.get("output_format") in {"svg", "gif"}:
         return "gpt-image-2.6-sunburst"
     return "gpt-image-2.5-sunburst"
@@ -183,7 +189,7 @@ class MockState:
         task_input = body.get("input")
         source = task_input.get("source") if isinstance(task_input, dict) else None
         if not isinstance(source, dict):
-            prompt = task_input.get("prompt") if isinstance(task_input, dict) else None
+            prompt = task_input.get("prompt", task_input.get("text")) if isinstance(task_input, dict) else None
             return prompt if isinstance(prompt, str) else ""
         if "file_id" in source:
             # An uploaded model carries no markers; the submission checked the file exists.
@@ -219,7 +225,7 @@ class MockState:
             }
             self.tasks[task_id] = task
             self.idempotency[idempotency_key] = task_id
-            prompt = body.get("input", {}).get("prompt") if isinstance(body.get("input"), dict) else None
+            prompt = body.get("input", {}).get("prompt", body.get("input", {}).get("text")) if isinstance(body.get("input"), dict) else None
             drop = isinstance(prompt, str) and "[断线测试]" in prompt and idempotency_key not in self.dropped
             if drop:
                 self.dropped.add(idempotency_key)
@@ -309,6 +315,14 @@ def _public_task(task: dict[str, Any], base_url: str) -> dict[str, Any]:
     if status == "succeeded":
         video = task["task_type"] == "video.generate"
         response["result_quality"] = "expected"
+        if task["task_type"].startswith("audio."):
+            content, content_type = audio_result(task["input"])
+            response["result"] = {"assets": [{
+                "index": 0, "id": f"asset_{task['id']}", "kind": "audio", "role": "output_audio",
+                "content_type": content_type, "size_bytes": len(content),
+                "download_url": f"{base_url}/v1/tasks/{task['id']}/assets/0",
+            }]}
+            return response
         if task["task_type"] == "model.rig_check":
             # A check delivers its answer as data and no files; "not riggable" still succeeds.
             riggable = "[不可绑定]" not in task["markers"]
@@ -476,11 +490,17 @@ class MockHandler(BaseHTTPRequestHandler):
             return
         if not self._authorized():
             return
+        if path == "/v1/audio/voices":
+            self._ok({"voices": [{"voice_id": "public-voice", "name": "Public voice", "labels": {"language": "zh"}}],
+                      "has_more": False, "next_page_token": None})
+            return
         if path == "/v1/tasks/models":
             with self.server.state.lock:
                 self.server.state.model_requests += 1
             self._ok({"items": [
                 _model("gpt-image-2", mask=True), _model("gemini-3.1-flash-image", mask=False), *MODELS_3D,
+                {"name": "eleven-multilingual-v2", "modality": "audio", "task_types": ["audio.speech"]},
+                {"name": "eleven-sound-effects-v2", "modality": "audio", "task_types": ["audio.sound_effect"]},
             ], "credential_scope": "a" * 64})
             return
         if path == "/v1/tasks":
@@ -524,6 +544,8 @@ class MockHandler(BaseHTTPRequestHandler):
                 video = task["task_type"] == "video.generate"
                 content = MP4 if video else PNG
                 content_type = "video/mp4" if video else "image/png"
+                if task["task_type"].startswith("audio."):
+                    content, content_type = audio_result(task["input"])
                 if model3d and match[1] == "asset":
                     content, content_type = _model_file(task)
                     markers = task["markers"]
@@ -593,6 +615,15 @@ class MockHandler(BaseHTTPRequestHandler):
             self._ok({})
             return
         if not self._authorized():
+            return
+        if path == "/v1/tasks/quote":
+            from decimal import Decimal
+            body = self._json_body()
+            if body is None:
+                return
+            value = body.get("input", {})
+            units = len(value["text"]) if body.get("task_type") == "audio.speech" else value.get("duration_seconds", 1)
+            self._ok({"charge_amount": str(Decimal(str(units)) * Decimal("0.001")), "currency": "CREDITS", "model": body.get("model") or _default_model(body)})
             return
         if path == "/v1/files":
             self._upload()

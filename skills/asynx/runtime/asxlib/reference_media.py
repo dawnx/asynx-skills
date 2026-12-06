@@ -252,13 +252,21 @@ def prepare_mask(value: str, *, source: PreparedImage | None) -> PreparedImage:
         or width * height > MAX_REFERENCE_PIXELS
     ):
         raise AsxError("编辑蒙版（Mask）的大小或分辨率超出限制，请缩小后重试。", code="invalid_image_mask")
-    if "A" not in image.getbands() and "transparency" not in image.info:
-        raise AsxError("编辑蒙版（Mask）需要透明通道，请导出带透明区域的 PNG 图片。", code="invalid_image_mask")
     alpha = image.convert("RGBA").getchannel("A")
     minimum, maximum = alpha.getextrema()
-    if minimum != 0 or maximum != 255:
+    if minimum == maximum == 255:
+        # Some models read black/white intensity rather than transparency.
+        # Accept grayscale pixels even when exported as RGB or opaque RGBA,
+        # but retain the original bytes and leave their meaning to the model.
+        red, green, blue = image.convert("RGB").split()
+        if red != green or green != blue:
+            raise AsxError(
+                "不透明蒙版（Mask）须为黑白或灰度 PNG，请按模型说明导出。",
+                code="invalid_image_mask",
+            )
+    elif minimum != 0 or maximum != 255:
         raise AsxError(
-            "编辑蒙版（Mask）须同时包含完全透明和完全不透明的区域，请检查蒙版文件。",
+            "透明蒙版（Mask）须同时包含完全透明和完全不透明的区域，请检查蒙版文件。",
             code="invalid_image_mask",
         )
     if source and source.width and source.height:

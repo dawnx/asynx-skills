@@ -69,11 +69,13 @@ class _ArgumentParser(argparse.ArgumentParser):
 _OUTPUT_DIR_HELP = "结果保存目录；省略时保存到默认目录（可用配置项 output_dir 或 ASYNX_OUTPUT_DIR 调整）下按日期与描述命名的子目录"
 _MAX_WAIT_HELP = "本次命令最多等待的秒数，到时返回仍在运行的任务而不取消；省略时等到任务截止，可用配置项 max_wait_seconds 设定默认值"
 _QUOTE_HELP = "只向服务查询本次请求的价格，不提交任务；本地素材仍会先上传"
+_EXTRA_HELP = "模型专属参数 JSON 对象，按模型说明传入 input.extra；与继承参数按第一层键合并，显式值优先"
 
 
 def _add_extended_image_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--optimize-prompt-mode", choices=("standard", "fast"), help="提示词优化模式，仅在所选模型说明支持时使用")
-    parser.add_argument("--params-file", help="图片高级参数 JSON：size、complexity、background、output_compression、moderation、safety_identifier、markup、frame_count、frame_duration_ms、svg、optimize_prompt_options；显式命令参数优先")
+    parser.add_argument("--params-file", help="图片高级参数 JSON：size、complexity、background、output_compression、moderation、safety_identifier、markup、frame_count、frame_duration_ms、svg、optimize_prompt_options、extra；显式命令参数优先")
+    parser.add_argument("--extra", help=_EXTRA_HELP)
     parser.add_argument("--svg-model", help="SVG 编写模型；省略时由服务选用默认值")
     parser.add_argument("--svg-reasoning-effort", help="SVG 编写模型的推理强度；省略时不指定")
     parser.add_argument("--size", help="明确像素宽x高或 auto；与 --image-size、--aspect-ratio 互斥；1K/2K/4K 用 --image-size，不自行换算")
@@ -116,14 +118,15 @@ def _add_image_options(parser: argparse.ArgumentParser) -> None:
 
 def _add_batch_creation_options(parser: argparse.ArgumentParser) -> None:
     _add_extended_image_options(parser)
+    _add_audio_batch_options(parser)
     parser.add_argument(
-        "--operation", choices=("generate", "edit", "video.generate"), default="generate", help="批次类型"
+        "--operation", choices=("generate", "edit", "video.generate", "audio.speech", "audio.sound_effect"), default="generate", help="批次类型"
     )
     parser.add_argument("--prompt", help="提示词或编辑指令；所有任务使用同一描述时填写，与 --items-file 二选一")
     parser.add_argument(
         "--items-file",
         help="每项一条描述的清单：JSON Lines（每行一个字符串或含 prompt 的对象）或 JSON 数组；"
-        "对象可覆盖 aspect_ratio、image_size、size、quality、count（视频为 duration、resolution、aspect_ratio）",
+        "对象可覆盖图片/视频参数；语音对象使用 text，音效使用 prompt，并可覆盖对应音频参数",
     )
     parser.add_argument("--quote", action="store_true", help="只查询整个批次的预计费用，不创建批次、不提交任务")
     parser.add_argument("--model", help="模型名称或唯一片段")
@@ -133,8 +136,7 @@ def _add_batch_creation_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--count", type=int, default=1, help="每个图片任务的输出数量")
     parser.add_argument(
         "--output-format",
-        choices=("png", "jpeg", "webp", "svg", "gif"),
-        help="输出格式",
+        help="图片格式，或音频原生格式 mp3_<采样率>_<比特率> / wav_<采样率>",
     )
     parser.add_argument("--total", type=int, default=1, help="批次中的任务数量；使用 --items-file 时由清单决定")
     parser.add_argument("--output-dir", help="结果保存目录，默认在默认保存目录下为批次创建子目录")
@@ -158,6 +160,7 @@ def _add_batch_creation_options(parser: argparse.ArgumentParser) -> None:
 
 def _add_batch_add_options(parser: argparse.ArgumentParser) -> None:
     _add_extended_image_options(parser)
+    _add_audio_batch_options(parser)
     parser.add_argument("batch_id", nargs="?", help="批次 ID，省略时使用最近的活动批次")
     parser.add_argument("--total", type=int, default=1, help="追加的任务数量")
     parser.add_argument("--prompt", help="新的提示词，省略时沿用批次设置")
@@ -167,7 +170,7 @@ def _add_batch_add_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--quality", help="覆盖质量参数")
     parser.add_argument("--count", type=int, help="覆盖每个图片任务的输出数量")
     parser.add_argument(
-        "--output-format", choices=("png", "jpeg", "webp", "svg", "gif"), help="覆盖输出格式"
+        "--output-format", help="覆盖输出格式"
     )
     parser.add_argument("--reference", action="append", help="新的参考图，可重复传入")
     parser.add_argument("--image", action="append", help="新的输入图片，可重复传入")
@@ -186,8 +189,47 @@ def _add_batch_add_options(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_audio_batch_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--text", help="语音文本，原样传入；与 --prompt / --items-file 二选一")
+    parser.add_argument("--voice-id", help="语音音色 ID，通过 audio voices 查询")
+    parser.add_argument("--language-code", help="指定语音语言代码")
+    parser.add_argument("--voice-settings", help="音色参数 JSON 对象：stability、similarity_boost、style（0–1）、speed（大于 0）、use_speaker_boost")
+    parser.add_argument("--seed", type=int, help="语音随机种子")
+    parser.add_argument("--loop", action=argparse.BooleanOptionalAction, default=None, help="音效是否循环，省略时不指定")
+    parser.add_argument("--prompt-influence", type=float, help="音效提示词影响程度（0–1）")
+
+
+def _add_audio_commands(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    audio = commands.add_parser("audio", help="生成语音、音效或查询音色")
+    actions = audio.add_subparsers(dest="audio_command", required=True)
+    voices = actions.add_parser("voices", help="查询可用音色，不生成音频")
+    voices.add_argument("--model", help="语音模型名称，省略时使用服务默认模型")
+    voices.add_argument("--search", help="搜索音色")
+    voices.add_argument("--next-page-token", dest="page_token", help="继续查询返回的下一页")
+    speech = actions.add_parser("speech", help="将文本生成语音并下载")
+    speech.add_argument("--text", required=True, help="朗读文本，保留原文和空白")
+    speech.add_argument("--voice-id", required=True, help="音色 ID，通过 audio voices 查询")
+    speech.add_argument("--language-code", help="语言代码，省略时不指定")
+    speech.add_argument("--voice-settings", help="音色参数 JSON 对象：stability、similarity_boost、style（0–1）、speed（大于 0）、use_speaker_boost")
+    speech.add_argument("--seed", type=int, help="随机种子，省略时不指定")
+    effect = actions.add_parser("sound-effect", help="由文字生成音效并下载")
+    effect.add_argument("--prompt", required=True, help="音效描述")
+    effect.add_argument("--duration", type=float, help="音效时长（秒），省略时由服务决定")
+    effect.add_argument("--loop", action=argparse.BooleanOptionalAction, default=None, help="是否循环，省略时不指定")
+    effect.add_argument("--prompt-influence", type=float, help="提示词影响程度（0–1）")
+    for action in (speech, effect):
+        action.add_argument("--model", help="音频模型，省略时由服务选择")
+        action.add_argument("--extra", help=_EXTRA_HELP)
+        action.add_argument("--output-format", help="原生格式 mp3_<采样率>_<比特率> 或 wav_<采样率>")
+        action.add_argument("--output-dir", default=DEFAULT_OUTPUT_DIR, help=_OUTPUT_DIR_HELP)
+        action.add_argument("--idempotency-key", help="请求标识，重复使用时恢复原任务")
+        action.add_argument("--detach", action="store_true", help="提交后立即返回")
+        action.add_argument("--max-wait", type=float, help=_MAX_WAIT_HELP)
+        action.add_argument("--quote", action="store_true", help=_QUOTE_HELP)
+
+
 def _add_video_input_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--duration", type=float, help="视频时长（秒），省略时使用 5 秒")
+    parser.add_argument("--duration", type=float, help="视频或音效时长（秒）；视频省略时 5 秒，音效省略时由服务决定")
     parser.add_argument("--resolution", help="视频分辨率：720p、1080p 或 2K，默认 720p")
     parser.add_argument("--first-frame", help="首帧图片路径或 URL")
     parser.add_argument("--last-frame", help="尾帧图片路径或 URL，需同时提供首帧")
@@ -260,10 +302,11 @@ def _add_local_image_commands(commands: argparse._SubParsersAction[argparse.Argu
 
 
 def parser(*, prog: str | None = None) -> argparse.ArgumentParser:
-    result: argparse.ArgumentParser = _ArgumentParser(prog=prog, description="通过 Asynx 生成图片、视频和 3D 模型")
+    result: argparse.ArgumentParser = _ArgumentParser(prog=prog, description="通过 Asynx 生成图片、视频、语音、音效和 3D 模型")
     result.add_argument("--version", action="version", version=VERSION)
     commands = result.add_subparsers(dest="command", required=True)
     _add_local_image_commands(commands)
+    _add_audio_commands(commands)
 
     login_command = commands.add_parser("login", help="打开浏览器登录 Asynx，无需复制 API Key")
     login_command.add_argument("--base-url", help="仅用于自托管服务")
@@ -291,8 +334,8 @@ def parser(*, prog: str | None = None) -> argparse.ArgumentParser:
         help="验证密钥并读取模型列表，不提交生成任务",
     )
     models = commands.add_parser("models", help="列出可用模型，默认仅列出图片模型")
-    models.add_argument("--operation", choices=("all", "generate", "edit"), default="all", help="按用途筛选")
-    models.add_argument("--modality", choices=("image", "video", "model", "all"), default="image", help="图片模型、视频模型、3D 模型（model）或全部")
+    models.add_argument("--operation", choices=("all", "generate", "edit", "speech", "sound_effect"), default="all", help="按用途筛选")
+    models.add_argument("--modality", choices=("image", "video", "model", "audio", "all"), default="image", help="图片、视频、3D、音频模型或全部")
     model_commands = models.add_subparsers(dest="models_command")
     describe = model_commands.add_parser("describe", help="读取当前账户可用的模型说明")
     describe.add_argument("--model", required=True, help="模型名称或别名")
@@ -306,7 +349,7 @@ def parser(*, prog: str | None = None) -> argparse.ArgumentParser:
     _add_image_options(edit)
     edit.add_argument("--image", action="append", default=[], help="待修改的图片路径或 URL，可重复传入")
     edit.add_argument("--from-task", help="使用该任务全部本地图片；只编辑一张时用 --image 指定原图")
-    edit.add_argument("--mask", help="编辑蒙版路径或 URL；本地须为含全透明和全不透明区域的 PNG，最多 10 MiB，比例须匹配且不大于处理后原图；不自动缩放，与 --markup 互斥")
+    edit.add_argument("--mask", help="编辑蒙版路径或 URL；本地须为不透明黑白/灰度 PNG，或含全透明和全不透明区域的 PNG，最多 10 MiB；区域语义与精确尺寸按模型说明，比例须匹配且不大于处理后原图；不自动缩放或转换，与 --markup 互斥")
 
     video = commands.add_parser("video", help="生成视频")
     video_commands = video.add_subparsers(dest="video_command", required=True)
@@ -488,7 +531,7 @@ def parser(*, prog: str | None = None) -> argparse.ArgumentParser:
     recent.add_argument("--query", help="按任务 ID、提示词、模型或文件名筛选")
     recent.add_argument("--limit", type=int, default=20, help="返回条数")
     recent.add_argument("--latest", action="store_true", help="仅返回最近一个结果")
-    recent.add_argument("--modality", choices=("image", "video", "model"), help="仅返回图片、视频或 3D 模型")
+    recent.add_argument("--modality", choices=("image", "video", "model", "audio"), help="仅返回指定类型的媒体")
 
     task = commands.add_parser("task", help="管理本机任务记录")
     task_commands = task.add_subparsers(dest="task_command", required=True)
@@ -645,6 +688,13 @@ def execute(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
                 payload["request_id"] = request_id
             return payload, 0
         return models_payload(client, args.operation, modality=args.modality), 0
+    if args.command == "audio":
+        if args.audio_command == "voices":
+            payload, request_id = client.audio_voices(model=args.model, search=args.search, page_token=args.page_token)
+            if request_id:
+                payload["request_id"] = request_id
+            return payload, 0
+        return run_submission(client, args, "audio." + args.audio_command.replace("-", "_"))
     if args.command == "video":
         return run_submission(client, args, "video.generate")
     if args.command == "model":

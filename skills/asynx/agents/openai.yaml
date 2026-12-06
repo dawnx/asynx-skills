@@ -1,7 +1,7 @@
 interface:
   display_name: "Asynx 媒体创作"
-  short_description: "生成图片、SVG、GIF 动画、视频与 3D 模型，支持图片编辑和批量任务"
-  default_prompt: "请使用 $asynx 创作或编辑图片、视频与 3D 素材，并将结果保存到项目。"
+  short_description: "生成图片、SVG/GIF、视频、语音、音效与 3D 模型，支持编辑和批量任务"
+  default_prompt: "请使用 $asynx 创作图片、视频、语音、音效或 3D 素材，并将结果保存到项目。"
 
 policy:
   allow_implicit_invocation: true

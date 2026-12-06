@@ -74,6 +74,38 @@
         "both"
       ]
     },
+    "audio.speech": {
+      "fields": [
+        "asset_delivery",
+        "input",
+        "metadata",
+        "model",
+        "task_type"
+      ],
+      "required": [
+        "input",
+        "task_type"
+      ],
+      "asset_delivery": [
+        "asynx"
+      ]
+    },
+    "audio.sound_effect": {
+      "fields": [
+        "asset_delivery",
+        "input",
+        "metadata",
+        "model",
+        "task_type"
+      ],
+      "required": [
+        "input",
+        "task_type"
+      ],
+      "asset_delivery": [
+        "asynx"
+      ]
+    },
     "model.generate": {
       "fields": [
         "asset_delivery",
@@ -86,7 +118,9 @@
         "input",
         "task_type"
       ],
-      "asset_delivery": []
+      "asset_delivery": [
+        "asynx"
+      ]
     },
     "model.convert": {
       "fields": [
@@ -100,7 +134,9 @@
         "input",
         "task_type"
       ],
-      "asset_delivery": []
+      "asset_delivery": [
+        "asynx"
+      ]
     },
     "model.rig_check": {
       "fields": [
@@ -114,7 +150,9 @@
         "input",
         "task_type"
       ],
-      "asset_delivery": []
+      "asset_delivery": [
+        "asynx"
+      ]
     },
     "model.rig": {
       "fields": [
@@ -128,7 +166,9 @@
         "input",
         "task_type"
       ],
-      "asset_delivery": []
+      "asset_delivery": [
+        "asynx"
+      ]
     },
     "model.retarget": {
       "fields": [
@@ -142,7 +182,9 @@
         "input",
         "task_type"
       ],
-      "asset_delivery": []
+      "asset_delivery": [
+        "asynx"
+      ]
     },
     "model.texture": {
       "fields": [
@@ -156,7 +198,9 @@
         "input",
         "task_type"
       ],
-      "asset_delivery": []
+      "asset_delivery": [
+        "asynx"
+      ]
     },
     "model.retopology": {
       "fields": [
@@ -170,7 +214,9 @@
         "input",
         "task_type"
       ],
-      "asset_delivery": []
+      "asset_delivery": [
+        "asynx"
+      ]
     },
     "model.uv": {
       "fields": [
@@ -184,7 +230,9 @@
         "input",
         "task_type"
       ],
-      "asset_delivery": []
+      "asset_delivery": [
+        "asynx"
+      ]
     },
     "model.segment": {
       "fields": [
@@ -198,7 +246,9 @@
         "input",
         "task_type"
       ],
-      "asset_delivery": []
+      "asset_delivery": [
+        "asynx"
+      ]
     },
     "model.complete": {
       "fields": [
@@ -212,7 +262,9 @@
         "input",
         "task_type"
       ],
-      "asset_delivery": []
+      "asset_delivery": [
+        "asynx"
+      ]
     },
     "model.multiview": {
       "fields": [
@@ -226,7 +278,9 @@
         "input",
         "task_type"
       ],
-      "asset_delivery": []
+      "asset_delivery": [
+        "asynx"
+      ]
     },
     "model.multiview_edit": {
       "fields": [
@@ -240,7 +294,9 @@
         "input",
         "task_type"
       ],
-      "asset_delivery": []
+      "asset_delivery": [
+        "asynx"
+      ]
     },
     "model.splat": {
       "fields": [
@@ -254,7 +310,9 @@
         "input",
         "task_type"
       ],
-      "asset_delivery": []
+      "asset_delivery": [
+        "asynx"
+      ]
     }
   }
 }

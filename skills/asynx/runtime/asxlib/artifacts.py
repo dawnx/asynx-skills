@@ -9,7 +9,7 @@ from .media_results import MODEL_FILE_EXTENSIONS
 
 # The prompt is matched on its own: request_json also names reference images and
 # URLs, and matching the whole document turns their characters into hits.
-_PROMPT_SQL = "json_extract(t.request_json, '$.input.prompt')"
+_PROMPT_SQL = "COALESCE(json_extract(t.request_json, '$.input.prompt'), json_extract(t.request_json, '$.input.text'))"
 _PROMPT_FALLBACK_SQL = "asx_request_prompt(t.request_json)"
 
 
@@ -19,7 +19,7 @@ def _request_prompt(request_json: str | None) -> str | None:
     except (TypeError, ValueError):
         return None
     request_input = request.get("input") if isinstance(request, dict) else None
-    prompt = request_input.get("prompt") if isinstance(request_input, dict) else None
+    prompt = request_input.get("prompt", request_input.get("text")) if isinstance(request_input, dict) else None
     return prompt if isinstance(prompt, str) else None
 
 
@@ -84,7 +84,7 @@ def recent_payload(
                 request = json.loads(row["request_json"])
             except (TypeError, json.JSONDecodeError):
                 request = {}
-            prompt = request.get("input", {}).get("prompt") if isinstance(request, dict) else None
+            prompt = _request_prompt(row["request_json"])
             items.append(
                 {
                     "artifact_id": row["artifact_id"],

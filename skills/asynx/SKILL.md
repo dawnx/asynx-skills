@@ -1,6 +1,6 @@
 ---
 name: asynx
-description: 通过 Asynx 创作和编辑图片、SVG/GIF、视频与 3D 素材，支持本地素材、批量任务、恢复与下载，也可处理本地静态图片。
+description: 通过 Asynx 创作和编辑图片、SVG/GIF、视频、语音、音效与 3D 素材，支持本地素材、批量任务、恢复与下载，也可处理本地静态图片。
 ---
 
 # Asynx 媒体创作
@@ -31,7 +31,7 @@ edit --prompt "<修改要求>" --image "/absolute/path/input.png"
 
 ## 交付
 
-交付全部 `files`（批次 `batch.files`），说明实际结果、警告与部分失败。支持 Markdown 的宿主逐张内联静态图片并附原图：`![图 1](</absolute/path/image.png>)`、`[图 1 原图](</absolute/path/image.png>)`；其他宿主给文件链接。视频、GIF、SVG、3D 交付原格式，不用封面冒充结果。
+交付全部 `files`（批次 `batch.files`），说明实际结果、警告与部分失败。支持 Markdown 的宿主逐张内联静态图片并附原图：`![图 1](</absolute/path/image.png>)`、`[图 1 原图](</absolute/path/image.png>)`；其他宿主给文件链接。音频交付实际 `audios` / `files`，支持播放的宿主内联 `![音频](</absolute/path/audio.mp3>)` 并附文件链接。视频、音频、GIF、SVG、3D 交付原格式，不用封面冒充结果。
 
 编号对应原图，选图编辑只传该原图。单个拼图不虚构成多图、不自动拆图；汇总预览用 `image contact-sheet`，保留原图。普通交付不额外查费用或评审，实际检查后才能描述检查结论。“刚才那张”用对话确定的文件，不明确时 `recent --query` 查找并核对。
 
@@ -42,6 +42,7 @@ edit --prompt "<修改要求>" --image "/absolute/path/input.png"
 | 任务 | 只读对应参考 |
 | --- | --- |
 | 批次、本地图片、蒙版、SVG/GIF | [操作流程](references/operations.md) |
+| 语音 / 音效 / 音色查询 | [音频](references/audio.md) |
 | 视频 / 3D | [视频](references/video.md) / [3D](references/model3d.md) |
 | 登录排障、配置、更新 | [维护](references/setup.md) |
 | 模型探索、复杂提示词 | [模型与文档发现](references/model-prompting.md) |

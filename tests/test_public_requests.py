@@ -129,6 +129,17 @@ class PublicRequestTests(unittest.TestCase):
             with self.assertRaises(AsxError):
                 read_request(str(self.path))
 
+    def test_single_value_asset_delivery_is_accepted(self):
+        # Audio and 3D render their only delivery mode as ``const``; reading only
+        # ``enum`` once rejected every request file that named it.
+        for task_type, task_input in (
+            ("audio.speech", {"text": "原文", "voice_id": "voice_1"}),
+            ("model.convert", {"model_task_id": "task_1", "format": "fbx"}),
+        ):
+            with self.subTest(task_type=task_type):
+                self.path.write_text(json.dumps({"task_type": task_type, "asset_delivery": "asynx", "input": task_input}))
+                self.assertEqual(read_request(str(self.path))["asset_delivery"], "asynx")
+
     def test_contract_digest_failure_keeps_the_existing_snapshot(self):
         # A partial/corrupt release must never replace a usable contract.
         source = self.root / "release"

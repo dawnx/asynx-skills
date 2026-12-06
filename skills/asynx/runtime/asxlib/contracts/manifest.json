@@ -3,7 +3,7 @@
   "api_version": "0.1.34",
   "files": {
     "openapi.json": {
-      "sha256": "fe1326e0499a0dce3610dd6462e594b12ec2d7e84fa05d2adc896ada9f70ff35"
+      "sha256": "f7058f6c6e1d06309512b3e526d5df2c6a26b3fb0de29bebc872f11830fdb784"
     },
     "client-contract.json": {
       "sha256": "739c3b192c9b4941096f22101d9bc8373f821fda062efe2a939e6ee3755dbab4"

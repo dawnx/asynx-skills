@@ -1,4 +1,4 @@
-"""Media signatures and delivery metadata without video or 3D decoding dependencies."""
+"""Media signatures and delivery metadata without media decoding dependencies."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import hashlib
 from pathlib import Path
 from typing import Any
 
+from .audio_results import audio_file_info
 from .errors import AsxError
 from .image_results import attach_image_details
 from .svg_results import is_svg, svg_details
@@ -62,7 +63,7 @@ def incomplete_model_file(detail: str) -> AsxError:
 
 
 def media_file_info(path: Path, *, model_content_type_hint: str | None = None) -> dict[str, Any]:
-    """Identify images and videos by bytes; take a 3D file's type from the service.
+    """Identify images, audio and videos by bytes; take a 3D file's type from the service.
 
     A 3D file is delivered as the service stored it. Its shape is not checked
     here: 3D formats have weak signatures or none, and a file this script could
@@ -81,6 +82,9 @@ def media_file_info(path: Path, *, model_content_type_hint: str | None = None) -
         digest = hashlib.sha256(header)
         while chunk := source.read(64 * 1024):
             digest.update(chunk)
+    audio_info = audio_file_info(path, header, size) if declared is None else None
+    if audio_info is not None:
+        return {**audio_info, "size_bytes": size, "sha256": digest.hexdigest()}
     if declared is not None:
         kind, content_type, extension = "model", declared, MODEL_FILE_EXTENSIONS[declared]
     elif header.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -100,7 +104,7 @@ def media_file_info(path: Path, *, model_content_type_hint: str | None = None) -
         kind, content_type, extension = "model", "model/gltf-binary", "glb"
     else:
         raise AsxError(
-            "无法识别结果文件格式，目前支持 PNG、JPEG、WebP、GIF、SVG 图片、MP4 视频，以及 GLB、FBX 等 3D 模型文件。",
+            "无法识别结果文件格式，目前支持 PNG、JPEG、WebP、GIF、SVG 图片、MP4 视频、MP3/WAV 音频，以及 GLB、FBX 等 3D 模型文件。",
             code="unsupported_media_format",
         )
     return {
@@ -129,11 +133,12 @@ def attach_media_details(
     expected_ratio: str | None = None,
     task: dict[str, Any] | None = None,
 ) -> None:
-    """Expose video and 3D files without presenting requested properties as measured facts."""
+    """Expose media files without presenting requested properties as measured facts."""
     image_paths: list[str] = []
     media: list[dict[str, Any]] = []
     videos: list[dict[str, Any]] = []
     models: list[dict[str, Any]] = []
+    audios: list[dict[str, Any]] = []
     for value in files:
         try:
             info = media_file_info(Path(value))
@@ -144,16 +149,22 @@ def attach_media_details(
             })
             continue
         details = {"path": value, "kind": info["kind"], "content_type": info["content_type"], "size_bytes": info["size_bytes"]}
+        if info["kind"] == "audio":
+            details.update({key: info[key] for key in ("duration_seconds", "sample_rate", "channels") if key in info})
         media.append(details)
         if info["kind"] == "image":
             image_paths.append(value)
+        elif info["kind"] == "audio":
+            audios.append({**details, "format": info["extension"]})
         elif info["kind"] == "model":
             models.append({**details, "format": info["extension"]})
         else:
             videos.append({**details, "format": info["extension"]})
     # A poster or preview belongs to the same task but need not share its aspect ratio.
-    attach_image_details(payload, image_paths, expected_ratio=None if videos or models else expected_ratio)
+    attach_image_details(payload, image_paths, expected_ratio=None if videos or models or audios else expected_ratio)
     payload["videos"] = videos
+    if audios or str((task or {}).get("task_type", "")).startswith("audio."):
+        payload["audios"] = audios
     if models or str((task or {}).get("task_type", "")).startswith("model."):
         payload["models"] = models
     payload["media"] = media

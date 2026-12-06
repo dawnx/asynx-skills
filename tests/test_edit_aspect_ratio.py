@@ -47,8 +47,8 @@ class EditAspectRatioTests(unittest.TestCase):
         options.update(overrides)
         return images.build_task(self.client, **options)[0]
 
-    def default_model(self, sizes):
-        model = catalog_model(SAMPLE_MODEL)
+    def default_model(self, sizes, *, name=SAMPLE_MODEL):
+        model = catalog_model(name)
         model["image_parameters"] = {"image_sizes": sizes}
         model["default_for"] = [{"task_types": ["image.edit"], "output_formats": []}]
         self.client.catalog = [model]
@@ -82,6 +82,55 @@ class EditAspectRatioTests(unittest.TestCase):
         self.client.catalog = [catalog_model(SAMPLE_MODEL)]
         (self.root / "models.json").unlink(missing_ok=True)
         self.assertNotIn("image_size", self.build([path])["input"])
+
+    def test_flux_edits_inherit_model_pixel_tiers_without_upgrading_cost(self):
+        cases = [
+            ("flux-3.1-image-fast", (3200, 2500), "2.5K", "32:25"),
+            ("flux-3.1-image-quality", (4000, 3000), "3.5K", "4:3"),
+            ("flux-3-image-klein", (768, 768), "768sq", "1:1"),
+        ]
+        for name, size, tier, ratio in cases:
+            with self.subTest(model=name):
+                sizes = (["768sq", "1K", "1.5K", "2K", "4K"] if name == "flux-3-image-klein"
+                         else ["1K", "1.5K", "2K", "2.5K", "3.5K", "4K"])
+                self.default_model(sizes, name=name)
+                (self.root / "models.json").unlink(missing_ok=True)
+                source = self.image(f"{name}.png", size)
+                body = self.build([source], model_selector=name)
+                self.assertEqual(body["model"], name)
+                self.assertEqual(body["input"]["image_size"], tier)
+                self.assertEqual(body["input"]["aspect_ratio"], ratio)
+
+    def test_flux_auto_size_uses_first_reference_and_only_available_tiers(self):
+        self.default_model(["1K", "2K", "2.5K", "4K"], name="flux-3.1-image-fast")
+        sources = [self.image("large.png", (3200, 2500)), self.image("small.png", (320, 250))]
+        self.assertEqual(self.build(sources)["input"]["image_size"], "2.5K")
+        self.default_model(["1K", "2K"], name="flux-3.1-image-fast")
+        (self.root / "models.json").unlink(missing_ok=True)
+        self.assertEqual(self.build(sources)["input"]["image_size"], "2K")
+        # An explicitly empty parameter list must not fall back to older
+        # capabilities and submit a tier unavailable to this account.
+        self.default_model([], name="flux-3.1-image-fast")
+        (self.root / "models.json").unlink(missing_ok=True)
+        self.assertNotIn("image_size", self.build(sources)["input"])
+
+    def test_flux_explicit_size_and_ratio_are_preserved(self):
+        self.default_model(["1K", "2K", "2.5K", "4K"], name="flux-3.1-image-fast")
+        source = self.image("source.png", (3200, 2500))
+        for size in ("1K", "auto", "match_first_image"):
+            with self.subTest(size=size):
+                task_input = self.build([source], image_size=size, aspect_ratio="auto")["input"]
+                self.assertEqual(task_input["image_size"], size)
+                self.assertEqual(task_input["aspect_ratio"], "auto")
+        exact = self.build([source], options={"size": "1024x1024"})["input"]
+        self.assertEqual(exact["size"], "1024x1024")
+        self.assertNotIn("image_size", exact)
+        self.assertNotIn("aspect_ratio", exact)
+
+    def test_unknown_flux_model_does_not_inherit_known_model_tier_meanings(self):
+        self.default_model(["2.5K", "3.5K"], name="flux-3.1-image-custom")
+        source = self.image("source.png", (3200, 2500))
+        self.assertNotIn("image_size", self.build([source])["input"])
 
     def test_exif_display_orientation_is_used(self):
         path = self.image("rotated.jpg", (180, 120), orientation=6)

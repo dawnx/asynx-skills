@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import timezone
 
-VERSION = "0.7.3"
+VERSION = "0.7.4"
 UTC = timezone.utc
 DEFAULT_BASE_URL = "https://asynx.llmapi.site/api"
 # How a request that names no model is recorded locally until the service
@@ -29,9 +29,10 @@ MAX_REFERENCE_SOURCE_BYTES = 25 * 1024 * 1024
 # The service's limits for one image input and for all of a task's inputs.
 MAX_REFERENCE_BYTES = 10 * 1024 * 1024
 MAX_REFERENCE_TOTAL_BYTES = 20 * 1024 * 1024
-# Large enough for a 4K result, so editing one does not shrink it first.
-MAX_REFERENCE_DIMENSION = 3840
-MAX_REFERENCE_PIXELS = 8_294_400
+# Match the gateway's default pixel limit, including FLUX 16 MP outputs.
+# The edge bound is WebP's encoder limit, used by normalization below.
+MAX_REFERENCE_DIMENSION = 16_383
+MAX_REFERENCE_PIXELS = 32 * 1024 * 1024
 MAX_SAFE_IMAGE_PIXELS = 40 * 1024 * 1024
 MAX_MASK_BYTES = 10 * 1024 * 1024
 # Lossy encoding only when a lossless image would not fit the byte budget.

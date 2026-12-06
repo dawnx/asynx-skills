@@ -14,6 +14,7 @@ from typing import Any, Protocol
 
 from . import uploads
 from .billing import customer_amounts, customer_currency
+from .audios import AUDIO_TASK_TYPES, body_from_audio_args
 from .client import AsynxClient
 from .config import default_output_root, max_wait_seconds
 from .constants import (
@@ -90,6 +91,7 @@ _STATUS_LABELS = {
 }
 _OPERATION_LABELS = {
     "image.generate": "图片生成", "image.edit": "图片编辑", "video.generate": "视频生成",
+    "audio.speech": "语音生成", "audio.sound_effect": "音效生成",
     **{task_type: f" 3D 模型{name}" for task_type, name in MODEL_OPERATION_NAMES.items()},
 }
 # Video and 3D work takes minutes, so a wait on their tasks is given longer before it gives up.
@@ -378,6 +380,14 @@ def _asset_label(asset: dict[str, Any], is_view_task: bool) -> str:
     return str(view or index)
 
 
+def _valid_cached_audio(path: Path, cached: dict[str, Any] | None) -> bool:
+    try:
+        info = media_file_info(path)
+        return info["kind"] == "audio" and (not cached or not cached.get("sha256") or info["sha256"] == cached["sha256"])
+    except (OSError, AsxError):
+        return False
+
+
 def download_assets(
     client: AsynxClient,
     task: dict[str, Any],
@@ -406,6 +416,7 @@ def download_assets(
     # Four views are images, saved and checked as an image task's are.
     is_view_task = task_type in VIEW_TASK_TYPES
     is_model_task = task_type.startswith("model.") and not is_view_task
+    is_audio_task = task_type.startswith("audio.")
     has_video = False
     cached_assets: dict[int, dict[str, Any]] = {}
     if local_task_id:
@@ -432,7 +443,7 @@ def download_assets(
         # A damaged local model is replaced from the original task, never delivered as-is.
         if isinstance(cached_path, str) and cached_path and Path(cached_path).is_file() and (
             not is_model_task or _is_model_file(Path(cached_path))
-        ):
+        ) and (not is_audio_task or _valid_cached_audio(Path(cached_path), cached)):
             if is_video_task:
                 has_video = has_video or media_file_info(Path(cached_path))["kind"] == "video"
             files.append(cached_path)
@@ -457,10 +468,14 @@ def download_assets(
                 )
                 file_info = media_file_info(temporary, model_content_type_hint=declared_type)
                 _verify_model_download(task_id, asset, file_info)
-            elif is_video_task:
+            elif is_video_task or is_audio_task:
                 client.asset_to_file(task_id, index, temporary, download_url, metrics=asset_metrics)
                 file_info = media_file_info(temporary)
-            if is_video_task or is_model_task:
+            if is_video_task or is_model_task or is_audio_task:
+                if is_audio_task and file_info["kind"] != "audio":
+                    raise AsxError("音频任务未返回有效音频，请通过 wait 重新下载原任务。", code="invalid_audio_file")
+                if is_audio_task and type(asset.get("size_bytes")) is int and file_info["size_bytes"] != asset["size_bytes"]:
+                    raise AsxError("音频文件大小与任务记录不符，请通过 wait 重新下载原任务。", code="invalid_audio_file")
                 actual_mime = str(file_info["content_type"])
                 has_video = has_video or file_info["kind"] == "video"
                 extension = str(file_info["extension"])
@@ -660,7 +675,7 @@ def _persist_task_intent(
     """
     local_id = f"local_{secrets.token_hex(12)}"
     task_input = body.get("input")
-    prompt = task_input.get("prompt") if isinstance(task_input, dict) else None
+    prompt = task_input.get("prompt", task_input.get("text")) if isinstance(task_input, dict) else None
     resolved_output_dir = (
         str((Path(_output_root()).expanduser() / _task_folder(local_id, prompt)).resolve())
         if output_dir == DEFAULT_OUTPUT_DIR
@@ -1393,7 +1408,9 @@ def run_submission(
                 raise AsxError("GIF/SVG 结果不能直接作为编辑输入；请明确选择静态图片，不会自动取首帧或栅格化。", code="unsupported_edit_source")
         finally:
             connection.close()
-    if task_type in MODEL_SOURCE_TASK_TYPES:
+    if task_type in AUDIO_TASK_TYPES:
+        body, model, catalog_request_id = body_from_audio_args(args, task_type)
+    elif task_type in MODEL_SOURCE_TASK_TYPES:
         body, model, catalog_request_id = body_from_model_followup_args(
             client, args, task_type, _model_source(from_task, getattr(args, "file", None), task_type)
         )

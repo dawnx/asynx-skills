@@ -93,13 +93,14 @@ class ReferenceMediaTestCase(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             original = Path(directory) / "source.png"
             markup = Path(directory) / "markup.png"
-            Image.new("RGB", (4000, 1000), "white").save(original)
-            Image.new("RGBA", (4000, 1000), (0, 0, 0, 0)).save(markup)
-            result = reference_media.prepare_markup(str(markup), str(original), keep_original=False)
+            Image.new("RGB", (80, 20), "white").save(original)
+            Image.new("RGBA", (80, 20), (0, 0, 0, 0)).save(markup)
+            with patch.object(reference_media, "MAX_REFERENCE_DIMENSION", 64):
+                result = reference_media.prepare_markup(str(markup), str(original), keep_original=False)
             data = uploads.read(result.source)
             with Image.open(io.BytesIO(data)) as layer:
-                self.assertEqual(layer.size, (3840, 960))
-            Image.new("RGBA", (1000, 1000)).save(markup)
+                self.assertEqual(layer.size, (64, 16))
+            Image.new("RGBA", (20, 20)).save(markup)
             with self.assertRaises(AsxError):
                 reference_media.prepare_markup(str(markup), str(original), keep_original=False)
 
@@ -108,8 +109,8 @@ class ReferenceMediaTestCase(unittest.TestCase):
         self.assertEqual(MAX_REFERENCE_SOURCE_BYTES, 25 * 1024 * 1024)
         self.assertEqual(MAX_REFERENCE_BYTES, 10 * 1024 * 1024)
         self.assertEqual(MAX_REFERENCE_TOTAL_BYTES, 20 * 1024 * 1024)
-        self.assertEqual(MAX_REFERENCE_DIMENSION, 3840)
-        self.assertEqual(MAX_REFERENCE_PIXELS, 8_294_400)
+        self.assertEqual(MAX_REFERENCE_DIMENSION, 16_383)
+        self.assertEqual(MAX_REFERENCE_PIXELS, 32 * 1024 * 1024)
         self.assertEqual(MAX_MASK_BYTES, 10 * 1024 * 1024)
 
     # Re-encoding every round is what blurred an image edited again and again.
@@ -145,17 +146,36 @@ class ReferenceMediaTestCase(unittest.TestCase):
             self.assertEqual(list(decoded.convert("RGB").getdata()), list(upright.getdata()))
 
     def test_normalization_scales_to_dimension_and_pixel_limits(self) -> None:
-        path, _data = self._write_image("large.png", size=(4000, 2400))
+        path, _data = self._write_image("large.png", size=(200, 120))
 
-        prepared = reference_media.prepare_image(str(path))
+        with (
+            patch.object(reference_media, "MAX_REFERENCE_DIMENSION", 128),
+            patch.object(reference_media, "MAX_REFERENCE_PIXELS", 10_000),
+        ):
+            prepared = reference_media.prepare_image(str(path))
 
         self.assertIsNotNone(prepared.width)
         self.assertIsNotNone(prepared.height)
         assert prepared.width is not None
         assert prepared.height is not None
-        self.assertLessEqual(max(prepared.width, prepared.height), MAX_REFERENCE_DIMENSION)
-        self.assertLessEqual(prepared.width * prepared.height, MAX_REFERENCE_PIXELS)
+        self.assertTrue(prepared.normalized)
+        self.assertLessEqual(max(prepared.width, prepared.height), 128)
+        self.assertLessEqual(prepared.width * prepared.height, 10_000)
         self.assertLessEqual(prepared.size_bytes or 0, MAX_REFERENCE_BYTES)
+
+    def test_16mp_edit_source_and_intensity_mask_preserve_original_bytes(self) -> None:
+        # A high-resolution FLUX result must not shrink before a subsequent edit.
+        path, original = self._write_image("flux-16mp.png", size=(4000, 4000))
+        mask = self.directory / "flux-mask.png"
+        Image.new("L", (4000, 4000), 255).save(mask)
+        for keep_original in (False, True):
+            with self.subTest(keep_original=keep_original):
+                prepared = reference_media.prepare_image(str(path), keep_original=keep_original)
+                prepared_mask = reference_media.prepare_mask(str(mask), source=prepared)
+                self.assertEqual((prepared.width, prepared.height), (4000, 4000))
+                self.assertFalse(prepared.normalized)
+                self.assertEqual(self._staged(prepared.source)[1], original)
+                self.assertEqual(self._staged(prepared_mask.source)[1], mask.read_bytes())
 
     # Lossy encoding is a fallback for images that cannot fit losslessly.
     def test_lossy_encoding_only_when_lossless_does_not_fit(self) -> None:
@@ -282,7 +302,26 @@ class ReferenceMediaTestCase(unittest.TestCase):
         self.assertEqual((prepared.width, prepared.height), (2, 1))
         self.assertFalse(prepared.normalized)
 
-    def test_mask_must_be_single_frame_png_with_alpha_extremes(self) -> None:
+    def test_grayscale_masks_retain_their_pixels_instead_of_becoming_alpha_masks(self) -> None:
+        # Intensity-mask models must receive the caller's black/white semantics.
+        source = PreparedImage("source", "image/png", 10, 3, 1, False)
+        grayscale = Image.new("L", (3, 1))
+        grayscale.putdata([0, 128, 255])
+        for mode in ("L", "RGB", "RGBA"):
+            with self.subTest(mode=mode):
+                mask = self.directory / f"grayscale-{mode}.png"
+                grayscale.convert(mode).save(mask, format="PNG")
+                original = mask.read_bytes()
+
+                prepared = reference_media.prepare_mask(str(mask), source=source)
+
+                content_type, data = self._staged(prepared.source)
+                self.assertEqual(content_type, "image/png")
+                self.assertEqual(data, original)
+                self.assertEqual((prepared.width, prepared.height), (3, 1))
+                self.assertFalse(prepared.normalized)
+
+    def test_mask_must_be_single_frame_png_with_supported_mask_pixels(self) -> None:
         jpeg, _data = self._write_image("mask.jpg", image_format="JPEG")
         self._assert_error("invalid_image_mask", reference_media.prepare_mask, str(jpeg), source=None)
 

@@ -24,6 +24,10 @@ asynx task submit --request-file /absolute/path/request.json --detach --idempote
 
 支持的 envelope 与任务类型见[固定契约](task-contract.md)。参数文件不接受认证、用户/分组、服务地址、请求头或 callback 配置；认证由 `login` 管理，开发者也可使用 `configure`。`input` 的业务约束由服务校验，实际能力以模型说明为准。请求文件最多 1 MiB，不能包含重复 JSON 字段、非有限数或本机内部缓存 token。
 
+这里调用公开 Task API，不调用管理端原生渠道测试。图片编辑仍须提供非空 `prompt`；图片字段使用 URL、Data URL 或已上传的 `file_id`，不把厂商原生纯 Base64 请求直接作为 Task 输入。`mask` 放在 `image.edit` 的输入中，不能借 `extra` 绕过任务类型与素材检查。
+
+图片和音频快捷命令通过 `--extra` 覆盖 `input.extra`；其他未覆盖的公开参数可通过此入口提交。音频使用 `audio.speech` 或 `audio.sound_effect`，沿用[音频流程](audio.md)的音色、报价与恢复要求。不要把 ElevenLabs Key、`xi-api-key` 或厂商地址放入请求文件。
+
 ## 本地素材先上传
 
 ```bash

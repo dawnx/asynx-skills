@@ -129,8 +129,25 @@ def _looks_canonical(selector: str) -> bool:
     return bool(_CANONICAL_MODEL.fullmatch(selector.strip()))
 
 
-# The pixels each size tier stands for, by its longest edge on a square.
-_TIER_EDGES = {"1K": 1024, "1.5K": 1536, "2K": 2048, "3K": 3072, "4K": 3840}
+# Legacy tiers are estimated from a square output. Some models use billing
+# labels instead: FLUX 3.1's 2.5K is 8 MP, not a 2560-pixel square.
+_TIER_PIXELS = {tier: edge**2 for tier, edge in {
+    "1K": 1024, "1.5K": 1536, "2K": 2048, "3K": 3072, "4K": 3840,
+}.items()}
+_FLUX_31_TIER_PIXELS = {
+    "1K": 1_000_000, "1.5K": 2_000_000, "2K": 4_000_000,
+    "2.5K": 8_000_000, "3.5K": 12_000_000, "4K": 16_000_000,
+}
+# Only confirmed catalog identities establish these semantics. A similarly
+# named or custom model must not inherit another model's pixel mapping.
+_MODEL_TIER_PIXELS = {
+    "flux-3.1-image-fast": _FLUX_31_TIER_PIXELS,
+    "flux-3.1-image-quality": _FLUX_31_TIER_PIXELS,
+    "flux-3-image-klein": {
+        "768sq": 768**2, "1K": 1024**2, "1.5K": 1536**2,
+        "2K": 2048**2, "4K": 16_822_272,
+    },
+}
 
 
 def _edited_model(
@@ -174,16 +191,18 @@ def _matching_size_tier(model: dict[str, Any] | None, width: int, height: int) -
         return None
     parameters = model.get("image_parameters") or {}
     capabilities = model.get("capabilities") or {}
-    sizes = parameters.get("image_sizes") or capabilities.get("image_sizes") or []
-    tiers = [size for size in sizes if size in _TIER_EDGES]
+    sizes = parameters.get("image_sizes")
+    if sizes is None:
+        sizes = capabilities.get("image_sizes") or []
+    tier_pixels = _MODEL_TIER_PIXELS.get(str(model.get("name", "")).casefold(), _TIER_PIXELS)
+    tiers = [size for size in sizes if size in tier_pixels]
     if not tiers:
         return None
-    # Compare areas on a log scale: tiers double in edge, and a 16:9 2K result
-    # has fewer pixels than a square one.
+    # Compare proportional changes in pixel area; ties prefer the smaller tier.
     pixels = width * height
     return min(
         tiers,
-        key=lambda tier: (abs(math.log(pixels / _TIER_EDGES[tier] ** 2)), _TIER_EDGES[tier]),
+        key=lambda tier: (abs(math.log(pixels / tier_pixels[tier])), tier_pixels[tier]),
     )
 
 

@@ -17,7 +17,7 @@ from .errors import AsxError
 MAX_REQUEST_BYTES = 1024 * 1024
 _FORBIDDEN_KEYS = frozenset({
     "api_key", "authorization", "headers", "base_url", "endpoint", "user_id",
-    "tenant_id", "asynx_group_id", "credentials", "access_token", "refresh_token",
+    "tenant_id", "asynx_group_id", "credentials", "access_token", "refresh_token", "xi_api_key",
 })
 
 

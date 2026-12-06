@@ -14,6 +14,7 @@ from typing import Any, cast
 
 from . import uploads
 from .billing import customer_currency
+from .audios import AUDIO_TASK_TYPES, SPEECH_FIELDS, SOUND_EFFECT_FIELDS, audio_options_from_args, build_audio_task, validate_audio_input
 from .client import AsynxClient
 from .config import default_output_root
 from .constants import (
@@ -31,6 +32,8 @@ from .image_results import requested_aspect_ratio
 from .images import build_task
 from .media_results import attach_media_details
 from .output import log
+from .provider_options import merge_input, parse_extra, validate_extra
+from .requests import _constant, _object
 from .state import (
     append_event,
     bind_remote_task,
@@ -92,9 +95,9 @@ def _item_key(batch_id: str, sequence: int) -> str:
 # unattended ``batch wait`` must not resubmit the same refused request forever.
 BLOCKED_ROUNDS_BEFORE_PAUSE = 5
 _ITEM_KEY = "_asx_template_overrides"
-_IMAGE_ITEM_FIELDS = {"prompt", "aspect_ratio", "image_size", "size", "quality", "count"}
+_IMAGE_ITEM_FIELDS = {"prompt", "aspect_ratio", "image_size", "size", "quality", "count", "extra"}
 _VIDEO_ITEM_FIELDS = {"prompt", "aspect_ratio", "duration", "resolution"}
-_PRICE_FIELDS = ("image_size", "size", "aspect_ratio", "quality", "count", "duration", "resolution")
+_PRICE_FIELDS = ("image_size", "size", "aspect_ratio", "quality", "count", "duration", "resolution", "extra")
 MAX_ITEMS_FILE_BYTES = 4 * 1024 * 1024
 MAX_QUOTE_GROUPS = 20
 
@@ -160,8 +163,7 @@ def _item_request(template: dict[str, Any], item_body: dict[str, Any]) -> dict[s
     request = json.loads(_json(template))
     request["metadata"] = body.get("metadata", {})
     if isinstance(overrides, dict):
-        value = request["input"]
-        value.update(overrides)
+        value = request["input"] = merge_input(request["input"], overrides)
         if "size" in overrides:
             value.pop("image_size", None)
             value.pop("aspect_ratio", None)
@@ -174,7 +176,7 @@ def _positive_number(value: Any) -> bool:
     return type(value) in (int, float) and math.isfinite(float(value)) and float(value) > 0
 
 
-def read_items_file(path: str, *, video: bool) -> list[dict[str, Any]]:
+def read_items_file(path: str, *, video: bool, audio: str | None = None) -> list[dict[str, Any]]:
     """Read one batch item per line (JSON Lines) or a JSON array of items.
 
     An item is a prompt string or an object with ``prompt`` and optional
@@ -189,22 +191,30 @@ def read_items_file(path: str, *, video: bool) -> list[dict[str, Any]]:
         raise AsxError(f"清单文件读取失败，请检查路径与编码（UTF-8）：{source}", code="invalid_items_file") from exc
     try:
         if text.lstrip().startswith("["):
-            entries = [(index, value) for index, value in enumerate(json.loads(text), start=1)]
+            entries = [(index, value) for index, value in enumerate(json.loads(text, object_pairs_hook=_object, parse_constant=_constant), start=1)]
         else:
             entries = [
-                (number, json.loads(line))
+                (number, json.loads(line, object_pairs_hook=_object, parse_constant=_constant))
                 for number, line in enumerate(text.splitlines(), start=1) if line.strip()
             ]
-    except (ValueError, TypeError) as exc:
+    except (ValueError, TypeError, RecursionError) as exc:
         raise AsxError(
             "清单文件须为 JSON Lines（每行一个 JSON 对象或字符串）或 JSON 数组。", code="invalid_items_file"
         ) from exc
     if not 1 <= len(entries) <= MAX_BATCH_ITEMS:
         raise AsxError(f"清单须包含 1–{MAX_BATCH_ITEMS} 项。", code="invalid_batch_size")
-    allowed = _VIDEO_ITEM_FIELDS if video else _IMAGE_ITEM_FIELDS
+    allowed = (SPEECH_FIELDS if audio == "audio.speech" else SOUND_EFFECT_FIELDS) if audio else _VIDEO_ITEM_FIELDS if video else _IMAGE_ITEM_FIELDS
+    content_field = "text" if audio == "audio.speech" else "prompt"
     items: list[dict[str, Any]] = []
     for number, entry in entries:
-        item = {"prompt": entry} if isinstance(entry, str) else entry
+        item = {content_field: entry} if isinstance(entry, str) else entry
+        if isinstance(item, dict) and "extra" in item:
+            validate_extra(item["extra"])
+        if audio:
+            if not isinstance(item, dict) or not isinstance(item.get(content_field), str) or not item[content_field].strip() or set(item) - allowed:
+                raise AsxError(f"清单第 {number} 项须包含 {content_field} 且仅使用对应音频参数。", code="invalid_items_file")
+            items.append(dict(item))
+            continue
         problem: str | None = None
         if not isinstance(item, dict) or not isinstance(item.get("prompt"), str):
             problem = "缺少 prompt"
@@ -244,7 +254,9 @@ def quote_batch(client: AsynxClient, template: dict[str, Any], items: list[dict[
     for overrides in shapes:
         request = _item_request(template, {_ITEM_KEY: overrides} if overrides else {"_asx_inherit_template": True})
         request.pop("metadata", None)
-        key = _json({name: request["input"].get(name) for name in _PRICE_FIELDS})
+        # Audio pricing can depend on text and voice settings; image extras can
+        # change dimensions or count. Never reuse a quote across distinct extras.
+        key = _json(request["input"] if request.get("task_type") in AUDIO_TASK_TYPES else {name: request["input"].get(name) for name in _PRICE_FIELDS})
         body, count = groups.get(key, (request, 0))
         groups[key] = (body, count + (1 if items is not None else total))
     if len(groups) > MAX_QUOTE_GROUPS:
@@ -342,7 +354,7 @@ def _summary_fields(
         "name": batch["name"],
         "operation": batch["operation"],
         "task_type": _template(batch).get("task_type", f"image.{batch['operation']}"),
-        "modality": "video" if _template(batch).get("task_type") == "video.generate" else "image",
+        "modality": str(_template(batch).get("task_type", "image.generate")).split(".", 1)[0],
         "status": batch["status"],
         "model": batch["model"],
         "output_dir": batch["output_dir"],
@@ -454,7 +466,7 @@ def create_batch(
     aspect_ratio: str | None,
     quality: str | None,
     count: int,
-    output_format: str,
+    output_format: str | None,
     references: list[str],
     mask: str | None,
     total: int,
@@ -470,6 +482,7 @@ def create_batch(
     reference_audios: list[str] | None = None,
     items: list[dict[str, Any]] | None = None,
     quote_only: bool = False,
+    audio_options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     if items is not None:
         total = len(items)
@@ -477,7 +490,20 @@ def create_batch(
         raise AsxError(
             f"批次数量须为 1–{MAX_BATCH_ITEMS}，请调整 --total。", code="invalid_batch_size"
         )
-    if operation == "video.generate":
+    if operation not in AUDIO_TASK_TYPES and audio_options:
+        raise AsxError("此批次类型不支持音频参数。", code="conflicting_batch_options")
+    if operation in AUDIO_TASK_TYPES:
+        if references or options or any(value is not None for value in (image_size, aspect_ratio, quality, mask, first_frame, last_frame, reference_videos, reference_audios)) or count != 1:
+            raise AsxError("音频批次不支持图片或视频参数。", code="conflicting_batch_options")
+        value = dict(audio_options or {})
+        value["text" if operation == "audio.speech" else "prompt"] = prompt
+        if output_format is not None:
+            value["output_format"] = output_format
+        body, selected_model, catalog_request_id = build_audio_task(operation, merge_input(value, items[0] if items else {}), model_selector)
+        body["input"] = value
+        for item in items or []:
+            validate_audio_input(operation, merge_input(value, item))
+    elif operation == "video.generate":
         if options:
             raise AsxError("视频批次不支持图片高级参数。", code="conflicting_batch_options")
         _reject_image_options(image_size, quality, count, output_format, mask)
@@ -522,7 +548,7 @@ def create_batch(
             "VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?)",
             (
                 batch_id,
-                "generate" if operation == "video.generate" else operation,
+                "generate" if operation == "video.generate" or operation in AUDIO_TASK_TYPES else operation,
                 batch_name,
                 selected_model,
                 resolved_output_dir,
@@ -576,6 +602,8 @@ def add_to_batch(
     last_frame: str | None = None,
     reference_videos: list[str] | None = None,
     reference_audios: list[str] | None = None,
+    audio_options: dict[str, Any] | None = None,
+    extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     if (options or {}).get("size") is not None and (image_size is not None or aspect_ratio is not None):
         raise AsxError("精确尺寸不能与尺寸档位或画幅比例同时指定。", code="conflicting_image_options")
@@ -592,6 +620,14 @@ def add_to_batch(
                 "该批次已结束或已取消，无法追加任务；请新建批次。", code="batch_not_appendable"
             )
         body = _template(batch)
+        is_audio = body.get("task_type") in AUDIO_TASK_TYPES
+        is_video = body.get("task_type") == "video.generate"
+        if extra is not None:
+            validate_extra(extra)
+            if is_audio:
+                audio_options = merge_input(audio_options or {}, {"extra": extra})
+            else:
+                options = merge_input(options or {}, {"extra": extra})
         has_overrides = any(
             value is not None
             for value in (
@@ -604,13 +640,25 @@ def add_to_batch(
                 quality,
                 output_format,
                 duration, resolution, first_frame, last_frame, reference_videos, reference_audios,
-                options or None,
+                options or None, audio_options or None,
             )
         )
-        is_video = body.get("task_type") == "video.generate"
         if is_video and options:
             raise AsxError("视频批次不支持图片高级参数。", code="conflicting_batch_options")
-        if is_video and has_overrides:
+        if not is_audio and audio_options:
+            raise AsxError("此批次不支持音频参数。", code="conflicting_batch_options")
+        if is_audio:
+            if references or options or any(value is not None for value in (image_size, aspect_ratio, quality, mask, resolution, first_frame, last_frame, reference_videos, reference_audios)) or count not in (None, 1):
+                raise AsxError("音频批次不支持图片或视频参数。", code="conflicting_batch_options")
+            value = merge_input(body["input"], audio_options or {})
+            if prompt is not None:
+                value["text" if body["task_type"] == "audio.speech" else "prompt"] = prompt
+            if duration is not None:
+                value["duration_seconds"] = duration
+            if output_format is not None:
+                value["output_format"] = output_format
+            body, _model, _rid = build_audio_task(body["task_type"], value, _named_model(batch))
+        elif is_video and has_overrides:
             _reject_image_options(image_size, quality, count, output_format, mask)
             value = body["input"]
             existing = value.get("inputs", [])
@@ -696,7 +744,7 @@ def add_to_batch(
                 if isinstance(saved_svg.get("reasoning"), dict) and isinstance(new_svg.get("reasoning"), dict):
                     merged_svg["reasoning"] = {**saved_svg["reasoning"], **new_svg["reasoning"]}
                 overrides["svg"] = merged_svg
-            inherited_options.update(overrides)
+            inherited_options = merge_input(inherited_options, overrides)
             inherited_size = image_size if image_size is not None else input_value.get("image_size")
             inherited_ratio = aspect_ratio if aspect_ratio is not None else input_value.get("aspect_ratio")
             if inherited_options.get("size") is not None:
@@ -730,7 +778,7 @@ def add_to_batch(
                 ),
             )
         inherit_template = not has_overrides
-        if not is_video and not has_overrides:
+        if not is_video and not is_audio and not has_overrides:
             # New appended items must obey format rules even for an old template;
             # leave saved requests and already-submitted intents untouched.
             value = body["input"]
@@ -842,6 +890,7 @@ def _attach_batch_results(
     files: list[str] = []
     images: list[dict[str, Any]] = []
     videos: list[dict[str, Any]] = []
+    audios: list[dict[str, Any]] = []
     media: list[dict[str, Any]] = []
     failures: list[dict[str, Any]] = []
     download_errors: list[dict[str, Any]] = []
@@ -895,9 +944,12 @@ def _attach_batch_results(
             attach_media_details(details, new_files, expected_ratio=ratio, task=remote)
         images.extend({**image, **identity} for image in details.get("images", []))
         videos.extend({**video, **identity} for video in details.get("videos", []))
+        audios.extend({**audio, **identity} for audio in details.get("audios", []))
         media.extend({**item, **identity} for item in details.get("media", []))
         warnings.extend({**warning, **identity} for warning in details.get("warnings", []))
     summary.update(files=files, images=images, videos=videos, media=media, failed_items=failures, download_errors=download_errors)
+    if audios or template.get("task_type") in AUDIO_TASK_TYPES:
+        summary["audios"] = audios
     if download_errors:
         warnings.append({
             "code": "batch_download_incomplete",
@@ -1065,7 +1117,7 @@ def poll_batch(
                 )
                 intent = create_task_intent(
                     connection,
-                    operation=("video.generate" if template.get("task_type") == "video.generate" else str(batch["operation"])),
+                    operation=(str(template["task_type"]) if template.get("task_type") == "video.generate" or template.get("task_type") in AUDIO_TASK_TYPES else str(batch["operation"])),
                     model=str(batch["model"]),
                     idempotency_key=str(item["idempotency_key"]),
                     request=body,
@@ -1312,7 +1364,7 @@ def poll_batch(
                         continue
                 if files and not batch_local_task_id:
                     artifact_warning = index_downloaded_artifacts(
-                        task, files, operation=("video.generate" if template.get("task_type") == "video.generate" else batch["operation"])
+                        task, files, operation=(str(template["task_type"]) if template.get("task_type") == "video.generate" or template.get("task_type") in AUDIO_TASK_TYPES else batch["operation"])
                     )
                     if artifact_warning:
                         artifact_warnings.append(artifact_warning)
@@ -1531,11 +1583,22 @@ def execute_batch(
         return cancel_batch(client, args.batch_id), 0
     if action == "create":
         duration = getattr(args, "duration", None)
+        is_audio = args.operation in AUDIO_TASK_TYPES
+        audio_options = audio_options_from_args(args, include_extra=is_audio)
+        if not is_audio and audio_options:
+            raise AsxError("此批次类型不支持音频参数。", code="conflicting_batch_options")
+        content = getattr(args, "text", None) if args.operation == "audio.speech" else args.prompt
+        if is_audio and (args.operation == "audio.speech" and args.prompt is not None or args.operation == "audio.sound_effect" and getattr(args, "text", None) is not None):
+            raise AsxError("语音使用 --text，音效使用 --prompt。", code="conflicting_batch_options")
+        if is_audio and (args.image or args.reference or any(getattr(args, field, None) is not None for field in ("resolution", "first_frame", "last_frame", "reference_video", "reference_audio"))):
+            raise AsxError("音频批次不支持图片或视频输入。", code="conflicting_batch_options")
+        if is_audio and duration is not None:
+            audio_options["duration_seconds"] = duration
         log("正在计算批次报价……" if getattr(args, "quote", False) else "正在创建批次并提交任务……")
         references = args.reference if args.operation in {"generate", "video.generate"} else args.image
         if args.operation == "video.generate" and args.image:
             raise AsxError("视频参考图请通过 --reference 或 --first-frame 传入。", code="conflicting_batch_options")
-        if args.operation != "video.generate" and any(
+        if args.operation != "video.generate" and not is_audio and any(
             getattr(args, field, None) is not None
             for field in ("duration", "resolution", "first_frame", "last_frame", "reference_video", "reference_audio")
         ):
@@ -1543,18 +1606,18 @@ def execute_batch(
         if args.operation == "edit" and not references:
             raise AsxError("编辑批次至少需要一张输入图片。", code="missing_edit_image")
         items_file = getattr(args, "items_file", None)
-        if (args.prompt is None) == (items_file is None):
+        if (content is None) == (items_file is None):
             raise AsxError(
-                "请提供 --prompt（同一描述生成多份）或 --items-file（每项一条描述），二者选一。",
+                "请提供 --prompt / 语音 --text（同一内容生成多份）或 --items-file，二者选一。",
                 code="conflicting_batch_options",
             )
-        items = read_items_file(items_file, video=args.operation == "video.generate") if items_file else None
+        items = read_items_file(items_file, video=args.operation == "video.generate", audio=args.operation if is_audio else None) if items_file else None
         if items is not None and args.total != 1:
             raise AsxError("使用 --items-file 时任务数由清单决定，请不要同时指定 --total。", code="conflicting_batch_options")
         created = create_batch(
             client,
             operation=args.operation,
-            prompt=args.prompt if items is None else items[0]["prompt"],
+            prompt=content if items is None else items[0]["text" if args.operation == "audio.speech" else "prompt"],
             model_selector=args.model,
             image_size=args.image_size,
             aspect_ratio=args.aspect_ratio,
@@ -1567,7 +1630,7 @@ def execute_batch(
             name=args.name,
             output_dir=args.output_dir,
             keep_reference_original=args.keep_reference_original,
-            options=options_from_args(args),
+            options=options_from_args(args, include_extra=not is_audio),
             duration=duration if duration is not None else 5,
             resolution=getattr(args, "resolution", None) or "720p",
             first_frame=getattr(args, "first_frame", None), last_frame=getattr(args, "last_frame", None),
@@ -1575,6 +1638,7 @@ def execute_batch(
             reference_audios=getattr(args, "reference_audio", None),
             items=items,
             quote_only=bool(getattr(args, "quote", False)),
+            audio_options=audio_options if is_audio else None,
         )
         if getattr(args, "quote", False):
             return created, 0
@@ -1582,6 +1646,8 @@ def execute_batch(
         progressed["created"] = True
         return progressed, 0 if progressed["ok"] else 4
     if action == "add":
+        if args.prompt is not None and getattr(args, "text", None) is not None:
+            raise AsxError("--prompt 与 --text 不能同时使用。", code="conflicting_batch_options")
         references = args.reference if args.reference else args.image if args.image else None
         result = add_to_batch(
             client,
@@ -1596,11 +1662,13 @@ def execute_batch(
             quality=args.quality,
             output_format=args.output_format,
             keep_reference_original=args.keep_reference_original,
-            options=options_from_args(args),
+            options=options_from_args(args, include_extra=False),
             duration=getattr(args, "duration", None), resolution=getattr(args, "resolution", None),
             first_frame=getattr(args, "first_frame", None), last_frame=getattr(args, "last_frame", None),
             reference_videos=getattr(args, "reference_video", None),
             reference_audios=getattr(args, "reference_audio", None),
+            audio_options=audio_options_from_args(args, include_extra=False),
+            extra=parse_extra(args.extra) if getattr(args, "extra", None) is not None else None,
         )
         progressed = poll_batch(client, result["id"], submissions_limit=args.limit)
         progressed["added"] = args.total

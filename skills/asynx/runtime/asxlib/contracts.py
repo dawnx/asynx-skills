@@ -33,6 +33,14 @@ def _resolve(document: dict[str, Any], schema: dict[str, Any]) -> dict[str, Any]
     return schema
 
 
+def _allowed_values(document: dict[str, Any], schema: dict[str, Any]) -> list[Any]:
+    # Pydantic renders a single-value Literal as ``const`` and several as ``enum``.
+    schema = _resolve(document, schema)
+    if "const" in schema:
+        return [schema["const"]]
+    return list(schema.get("enum", []))
+
+
 def request_contract(document: dict[str, Any]) -> dict[str, Any]:
     """Extract the public envelope vocabulary, not a second model rules engine."""
     schema = _resolve(document, document["paths"]["/v1/tasks"]["post"]["requestBody"]["content"]["application/json"]["schema"])
@@ -47,7 +55,7 @@ def request_contract(document: dict[str, Any]) -> dict[str, Any]:
             operations[name] = {
                 "fields": sorted(set(properties) & TASK_ENVELOPE_FIELDS),
                 "required": sorted(set(definition.get("required", [])) & TASK_ENVELOPE_FIELDS),
-                "asset_delivery": properties.get("asset_delivery", {}).get("enum", []),
+                "asset_delivery": _allowed_values(document, properties.get("asset_delivery", {})),
             }
     if not operations:
         raise ValueError("no public task definitions")

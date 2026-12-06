@@ -8,6 +8,8 @@ API 版本：`0.1.34`；契约格式：`1`。
 
 | task_type | 参数来源 |
 | --- | --- |
+| `audio.sound_effect` | `input` 的具体字段见公开 OpenAPI 与当前模型说明 |
+| `audio.speech` | `input` 的具体字段见公开 OpenAPI 与当前模型说明 |
 | `image.edit` | `input` 的具体字段见公开 OpenAPI 与当前模型说明 |
 | `image.generate` | `input` 的具体字段见公开 OpenAPI 与当前模型说明 |
 | `model.complete` | `input` 的具体字段见公开 OpenAPI 与当前模型说明 |

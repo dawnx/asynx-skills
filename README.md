@@ -1,6 +1,6 @@
 # Asynx Agent Skills
 
-在支持 Agent Skills 且可执行 Python 脚本的 Agent 中，通过自然语言生成或编辑图片、制作 SVG 矢量图与 GIF 动画，并可由文字、图片或多视图生成 3D 模型，为其重新贴图、重拓扑、展开 UV、分割补全部件、绑定骨骼、套用动画与转换格式，或由一张图生成四视图与高斯泼溅文件。支持参考图、批量生成、进度查询与中断恢复，亦可在本机完成缩放、裁剪、切图与格式转换。
+在支持 Agent Skills 且可执行 Python 脚本的 Agent 中，通过自然语言生成或编辑图片、制作 SVG 矢量图与 GIF 动画，并可由文字、图片或多视图生成 3D 模型，为其重新贴图、重拓扑、展开 UV、分割补全部件、绑定骨骼、套用动画与转换格式，或由一张图生成四视图与高斯泼溅文件。也可生成语音与音效。支持参考图、批量生成、进度查询与中断恢复，亦可在本机完成缩放、裁剪、切图与格式转换。
 
 ## 安装
 
@@ -46,6 +46,8 @@ npx skills add dawnx/asynx-skills -g
 - “生成一枚 SVG 格式的咖啡杯图标。”
 - “生成一个小猫挥手的 GIF 动画。”
 - “把这张产品图作为首帧，生成 5 秒的环绕展示视频，伴随轻柔音乐。”
+- “把这段文字原样读出来，先帮我挑选一个中文音色。”
+- “生成 3 秒钟科幻按钮启动的音效。”
 - “生成一把木质扶手椅的 3D 模型。”
 - “用刚才那张产品图生成 3D 模型，面数控制在 5 万以内。”
 - “给刚才的角色模型绑定骨骼，加一个走路动画，再导出 FBX。”
@@ -67,6 +69,8 @@ npx skills add dawnx/asynx-skills -g
 也可生成 SVG 矢量图和 GIF 动画，交付原始文件。未指定模型时由服务选用默认模型（普通图片、SVG/GIF 和视频各有默认值，可在管理后台调整）；明确指定模型时保留用户选择。更多用法见[高级图片参数](skills/asynx/references/operations.md#高级图片参数与结果格式)。
 
 视频支持指定时长、画幅与分辨率，对白、音效或配乐要求可直接写入描述。支持图片与首尾帧输入；视频、音频参考须提供 URL。参数详情见[视频操作](skills/asynx/references/video.md)。
+
+音频支持文字转语音、音色查询和文字生成音效，沿用 Asynx 登录、报价、任务恢复与下载。保留原文，显式参数原样传入，未指定时由服务选择；交付 MP3/WAV 原始音频。流程见[音频操作](skills/asynx/references/audio.md)。使用前以本机 `audio --help` 确认所安装目录包含音频命令；只有网关更新不会使旧 Skill 自动获得这些命令，更新时须替换完整 Skill 目录或 runtime 包，保留已有登录与任务记录。
 
 3D 支持文字、单图或多视图生成，也可做贴图、重拓扑、骨骼绑定、动画与格式转换。流程见 [3D 操作](skills/asynx/references/model3d.md)，具体选项查询当前命令的 `--help`，能力与价格查询服务。
 
@@ -105,6 +109,7 @@ Asynx 用户报价、任务账单与 Skill 使用积分（`CREDITS`）表示调�
 
 - [操作参考](skills/asynx/references/operations.md)：批量任务、本地图片工具、输入限制与中断恢复。
 - [视频操作](skills/asynx/references/video.md)：视频参数、参考素材与视频批次。
+- [音频操作](skills/asynx/references/audio.md)：公开音色、语音与音效、批次和音频交付。
 - [3D 模型操作](skills/asynx/references/model3d.md)：文字或图片生成 GLB 模型，绑定检查、骨骼绑定、动画与格式转换，参数、交付与恢复。
 - [模型与提示词](skills/asynx/references/model-prompting.md)：模型能力查询、版本核对与在线资料发现。
 - [配置与维护](skills/asynx/references/setup.md)：浏览器登录、依赖设置、自托管地址、诊断与更新。
@@ -134,7 +139,7 @@ python3 scripts/import-contract.py /absolute/path/versioned-contract-bundle
 
 ```bash
 python3 -m pip wheel --no-deps --wheel-dir /tmp/asynx-wheels ./skills/asynx/runtime
-ASYNX_TEST_WHEEL=/tmp/asynx-wheels/asynx_runtime-0.7.3-py3-none-any.whl python3 -m unittest discover -s tests -q
+ASYNX_TEST_WHEEL=/tmp/asynx-wheels/asynx_runtime-0.7.4-py3-none-any.whl python3 -m unittest discover -s tests -q
 ```
 
 `ASYNX_TEST_WHEEL` 指向本次构建的明确 wheel；安装入口测试在临时环境实际安装该 wheel，验证 console/module/独立 Skill，未提供时只跳过 wheel 安装部分。
