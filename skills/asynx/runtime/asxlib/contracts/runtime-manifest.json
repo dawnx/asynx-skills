@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "runtime_version": "0.7.6",
-  "contract_api_version": "0.1.74",
-  "contract_manifest_sha256": "4df3c8b6b66ff542bba041d79e31cea1b4a420d64fb286c8467ce39f3d80cdeb"
+  "runtime_version": "0.7.7",
+  "contract_api_version": "0.1.75",
+  "contract_manifest_sha256": "9553bc30eb4bb760f976aaab5362c2e059c3972b4bf2a79520fc946dd281d124"
 }

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "api_version": "0.1.74",
+  "api_version": "0.1.75",
   "operations": {
     "image.generate": {
       "fields": [

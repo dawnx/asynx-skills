@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Asynx Public Task API",
-    "version": "0.1.74",
+    "version": "0.1.75",
     "description": "Asynchronous media tasks, model discovery, quotes and assets. Native JSON responses use code/message/data/request_id; compatibility routes preserve their provider protocol. Account-specific models and prices must be read at runtime."
   },
   "servers": [
@@ -8400,6 +8400,20 @@
               }
             ],
             "title": "Image Sizes"
+          },
+          "image_size_pixels": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Size Pixels"
           },
           "default_image_size": {
             "anyOf": [
