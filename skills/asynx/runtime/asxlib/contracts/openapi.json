@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Asynx Public Task API",
-    "version": "0.1.34",
+    "version": "0.1.74",
     "description": "Asynchronous media tasks, model discovery, quotes and assets. Native JSON responses use code/message/data/request_id; compatibility routes preserve their provider protocol. Account-specific models and prices must be read at runtime."
   },
   "servers": [
