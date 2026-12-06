@@ -26,21 +26,17 @@ asynx task submit --request-file /absolute/path/request.json --detach --idempote
 
 这里调用公开 Task API，不调用管理端原生渠道测试。图片编辑仍须提供非空 `prompt`；图片字段使用 URL、Data URL 或已上传的 `file_id`，不把厂商原生纯 Base64 请求直接作为 Task 输入。`mask` 放在 `image.edit` 的输入中，不能借 `extra` 绕过任务类型与素材检查。
 
-图片和音频快捷命令通过 `--extra` 覆盖 `input.extra`；其他未覆盖的公开参数可通过此入口提交。音频使用 `audio.speech` 或 `audio.sound_effect`，沿用[音频流程](audio.md)的音色、报价与恢复要求。不要把 ElevenLabs Key、`xi-api-key` 或厂商地址放入请求文件。
+图片和音频快捷命令通过 `--extra` 覆盖 `input.extra`；其他未覆盖的公开参数可通过此入口提交。音频使用 `audio.speech` 或 `audio.sound_effect`，沿用[音频流程](audio.md)的音色、报价与恢复要求。不要把厂商 Key、认证请求头或厂商地址放入请求文件。
 
-图片保留真实模型名称，原生模式通过 `input.mode` 或快捷命令的 `--mode` 传入：
-`flux-3.1-image` 支持 `fast` / `quality`（默认 `quality`），
-`flux-tools/outpainting-v1` 支持 `high` / `fast`（默认 `high`）。
-模式影响价格，使用 `--quote` 查询；不要把它改成 `quality` 或放入 `extra`。
-批次清单也可逐项指定 `mode`。例如：
+模型名称保持原样。带原生模式的图片模型通过 `input.mode` 或快捷命令的 `--mode` 选档；可用取值、默认值与价格以 `models describe --model "<名称>"` 为准，用 `--quote` 确认费用。
+模式不改写成 `quality`，也不放入 `extra`；批次清单可逐项指定 `mode`。例如：
 
 ```bash
-asynx generate --model flux-3.1-image --mode fast --image-size 2K --prompt "一张横版山间咖啡馆插画" --quote
+asynx generate --model "<模型名称>" --mode "<模型说明中的模式>" --prompt "一张横版山间咖啡馆插画" --quote
 ```
 
 未指定模式时客户端省略该字段，由网关在受理时固定默认模式；恢复任务沿用原请求。
-旧目录中的 `flux-3.1-image-fast` / `flux-3.1-image-quality` 和
-`flux-outpainting-high` / `flux-outpainting-fast` 保持原来的固定模式，不能用 `--mode` 切换。
+模型说明没有列出模式，或名称本身已固定模式的模型，不能用 `--mode` 切换。
 
 ## 本地素材先上传
 
