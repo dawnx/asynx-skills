@@ -768,6 +768,27 @@ class TaskContractTests(unittest.TestCase):
         self.assertEqual(failure.exception.code, "inconsistent_quote_currency")
         self.assertEqual(self.client.submitted, [])
 
+    def test_native_modes_are_preserved_and_quoted_separately(self):
+        # Same real model, different native modes: never reuse the cheaper quote.
+        quoted = []
+        def quote(body):
+            quoted.append(body)
+            amount = "0.21" if body["input"]["mode"] == "quality" else "0.105"
+            return {"currency": "CREDITS", "charge_amount": amount}, None
+        self.client.quote = quote
+        result, code = self.execute([
+            "generate", "--model", "flux-3.1-image", "--prompt", "cat", "--mode", "fast", "--quote",
+        ])
+        self.assertEqual(code, 0)
+        self.assertEqual(quoted[0]["model"], "flux-3.1-image")
+        self.assertEqual(quoted[0]["input"]["mode"], "fast")
+        quoted.clear()
+        result = batches.quote_batch(self.client, {
+            "model": "flux-3.1-image", "task_type": "image.generate", "input": {"prompt": "cat"},
+        }, [{"prompt": "a", "mode": "quality"}, {"prompt": "b", "mode": "fast"}], 2)
+        self.assertEqual([body["input"]["mode"] for body in quoted], ["quality", "fast"])
+        self.assertEqual(self.client.submitted, [])
+
     def test_wait_limit_returns_the_running_task_without_cancelling_it(self):
         # A host that kills long commands gets a resumable answer instead of no output.
         self.client.statuses["task_1"] = "running"

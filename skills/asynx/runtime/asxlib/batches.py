@@ -95,9 +95,9 @@ def _item_key(batch_id: str, sequence: int) -> str:
 # unattended ``batch wait`` must not resubmit the same refused request forever.
 BLOCKED_ROUNDS_BEFORE_PAUSE = 5
 _ITEM_KEY = "_asx_template_overrides"
-_IMAGE_ITEM_FIELDS = {"prompt", "aspect_ratio", "image_size", "size", "quality", "count", "extra"}
+_IMAGE_ITEM_FIELDS = {"prompt", "aspect_ratio", "image_size", "size", "quality", "mode", "count", "extra"}
 _VIDEO_ITEM_FIELDS = {"prompt", "aspect_ratio", "duration", "resolution"}
-_PRICE_FIELDS = ("image_size", "size", "aspect_ratio", "quality", "count", "duration", "resolution", "extra")
+_PRICE_FIELDS = ("mode", "image_size", "size", "aspect_ratio", "quality", "count", "duration", "resolution", "extra")
 MAX_ITEMS_FILE_BYTES = 4 * 1024 * 1024
 MAX_QUOTE_GROUPS = 20
 
@@ -235,7 +235,7 @@ def read_items_file(path: str, *, video: bool, audio: str | None = None) -> list
         elif "resolution" in item and item["resolution"] not in ("720p", "1080p", "2K"):
             problem = "resolution 须为 720p、1080p 或 2K"
         else:
-            for key in ("aspect_ratio", "image_size", "quality"):
+            for key in ("aspect_ratio", "image_size", "quality", "mode"):
                 if key in item and not (isinstance(item[key], str) and 0 < len(item[key].strip()) <= 32):
                     problem = f"{key} 须为非空文本"
         if problem:

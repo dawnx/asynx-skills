@@ -3474,6 +3474,21 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "mode": {
+                    "anyOf": [
+                      {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Native model mode, such as fast or quality. Omit to use the model default.",
+                    "title": "Mode"
+                  },
                   "size": {
                     "default": "auto",
                     "maxLength": 32,
@@ -4914,6 +4929,20 @@
       },
       "OpenAIImageGenerationRequest": {
         "properties": {
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode",
+            "description": "Native model mode, such as fast or quality. Omit to use the model default."
+          },
           "size": {
             "type": "string",
             "maxLength": 32,
@@ -5133,6 +5162,21 @@
       "OpenAIImageEditRequest": {
         "additionalProperties": false,
         "properties": {
+          "mode": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Native model mode, such as fast or quality. Omit to use the model default.",
+            "title": "Mode"
+          },
           "size": {
             "default": "auto",
             "maxLength": 32,
@@ -6811,6 +6855,9 @@
             "$ref": "#/components/schemas/PerImageMegapixelPricing"
           },
           {
+            "$ref": "#/components/schemas/PerModePricing"
+          },
+          {
             "$ref": "#/components/schemas/PerDurationPricing"
           },
           {
@@ -6833,6 +6880,7 @@
             "per_duration": "#/components/schemas/PerDurationPricing",
             "per_image_megapixel": "#/components/schemas/PerImageMegapixelPricing",
             "per_image_size": "#/components/schemas/PerImageSizePricing",
+            "per_mode": "#/components/schemas/PerModePricing",
             "per_operation": "#/components/schemas/PerOperationPricing",
             "per_request": "#/components/schemas/PerRequestPricing",
             "per_token": "#/components/schemas/PerTokenPricing",
@@ -8302,6 +8350,9 @@
             "$ref": "#/components/schemas/CreditPerImageMegapixelPricing"
           },
           {
+            "$ref": "#/components/schemas/CreditPerModePricing"
+          },
+          {
             "$ref": "#/components/schemas/CreditPerDurationPricing"
           },
           {
@@ -8324,6 +8375,7 @@
             "per_duration": "#/components/schemas/CreditPerDurationPricing",
             "per_image_megapixel": "#/components/schemas/CreditPerImageMegapixelPricing",
             "per_image_size": "#/components/schemas/CreditPerImageSizePricing",
+            "per_mode": "#/components/schemas/CreditPerModePricing",
             "per_operation": "#/components/schemas/CreditPerOperationPricing",
             "per_request": "#/components/schemas/CreditPerRequestPricing",
             "per_token": "#/components/schemas/CreditPerTokenPricing",
@@ -8409,6 +8461,31 @@
               }
             ],
             "title": "Quality Values"
+          },
+          "mode_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode Values"
+          },
+          "default_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Mode"
           },
           "mask_input": {
             "anyOf": [
@@ -8830,6 +8907,40 @@
         ],
         "title": "PerImageMegapixelPricing"
       },
+      "PerModePricing": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "per_mode",
+            "title": "Mode"
+          },
+          "modes": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ModePricing"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/PricedMode"
+            },
+            "type": "object",
+            "minProperties": 1,
+            "title": "Modes"
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD",
+            "title": "Currency",
+            "default": "USD"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "modes"
+        ],
+        "title": "PerModePricing",
+        "description": "Native image modes with one independently configured image price each."
+      },
       "PerDurationPricing": {
         "properties": {
           "mode": {
@@ -9145,6 +9256,20 @@
       },
       "ImageGenerateInput": {
         "properties": {
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode",
+            "description": "Native model mode, such as fast or quality. Omit to use the model default."
+          },
           "size": {
             "anyOf": [
               {
@@ -9371,6 +9496,20 @@
       },
       "ImageEditInput": {
         "properties": {
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode",
+            "description": "Native model mode, such as fast or quality. Omit to use the model default."
+          },
           "size": {
             "anyOf": [
               {
@@ -10535,6 +10674,39 @@
         ],
         "title": "CreditPerImageMegapixelPricing"
       },
+      "CreditPerModePricing": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "per_mode",
+            "title": "Mode"
+          },
+          "modes": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CreditModePricing"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/PricedMode"
+            },
+            "type": "object",
+            "minProperties": 1,
+            "title": "Modes"
+          },
+          "currency": {
+            "type": "string",
+            "const": "CREDITS",
+            "title": "Currency",
+            "default": "CREDITS"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "modes"
+        ],
+        "title": "CreditPerModePricing"
+      },
       "CreditPerDurationPricing": {
         "properties": {
           "mode": {
@@ -10983,6 +11155,33 @@
           "model.multiview_edit",
           "model.splat"
         ]
+      },
+      "ModePricing": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/PerRequestPricing"
+          },
+          {
+            "$ref": "#/components/schemas/PerImageSizePricing"
+          },
+          {
+            "$ref": "#/components/schemas/PerImageMegapixelPricing"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "mode",
+          "mapping": {
+            "per_image_megapixel": "#/components/schemas/PerImageMegapixelPricing",
+            "per_image_size": "#/components/schemas/PerImageSizePricing",
+            "per_request": "#/components/schemas/PerRequestPricing"
+          }
+        }
+      },
+      "PricedMode": {
+        "type": "string",
+        "maxLength": 64,
+        "minLength": 1,
+        "pattern": "^\\S(?:.*\\S)?$"
       },
       "ImageActionSource": {
         "properties": {
@@ -11736,6 +11935,27 @@
           "prompt"
         ],
         "title": "ModelViewEdit"
+      },
+      "CreditModePricing": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CreditPerRequestPricing"
+          },
+          {
+            "$ref": "#/components/schemas/CreditPerImageSizePricing"
+          },
+          {
+            "$ref": "#/components/schemas/CreditPerImageMegapixelPricing"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "mode",
+          "mapping": {
+            "per_image_megapixel": "#/components/schemas/CreditPerImageMegapixelPricing",
+            "per_image_size": "#/components/schemas/CreditPerImageSizePricing",
+            "per_request": "#/components/schemas/CreditPerRequestPricing"
+          }
+        }
       },
       "ImageAction": {
         "type": "string",

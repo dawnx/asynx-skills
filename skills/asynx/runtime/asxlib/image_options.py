@@ -10,7 +10,7 @@ from .errors import AsxError
 from .provider_options import merge_input, parse_extra, validate_extra
 from .requests import _constant, _object
 
-IMAGE_OPTIONS = {"size", "complexity", "background", "output_compression", "moderation",
+IMAGE_OPTIONS = {"mode", "size", "complexity", "background", "output_compression", "moderation",
                  "safety_identifier", "markup", "frame_count", "frame_duration_ms", "svg", "optimize_prompt_options", "extra"}
 
 
@@ -73,6 +73,8 @@ def validate_image_options(options: dict[str, Any]) -> None:
         if key in {"output_compression", "frame_count", "frame_duration_ms"}:
             lower, upper = {"output_compression": (0, 100), "frame_count": (2, 64), "frame_duration_ms": (20, 2000)}[key]
             valid = type(value) is int and lower <= value <= upper
+        elif key == "mode":
+            valid = isinstance(value, str) and bool(value.strip()) and len(value) <= 64
         elif key == "optimize_prompt_options":
             valid = _valid_optimization(value)
         elif key == "extra":

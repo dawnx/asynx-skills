@@ -73,8 +73,9 @@ _EXTRA_HELP = "模型专属参数 JSON 对象，按模型说明传入 input.extr
 
 
 def _add_extended_image_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--mode", help="模型原生模式，如 fast、quality 或 high；先查模型说明，省略时采用服务默认值")
     parser.add_argument("--optimize-prompt-mode", choices=("standard", "fast"), help="提示词优化模式，仅在所选模型说明支持时使用")
-    parser.add_argument("--params-file", help="图片高级参数 JSON：size、complexity、background、output_compression、moderation、safety_identifier、markup、frame_count、frame_duration_ms、svg、optimize_prompt_options、extra；显式命令参数优先")
+    parser.add_argument("--params-file", help="图片高级参数 JSON：mode、size、complexity、background、output_compression、moderation、safety_identifier、markup、frame_count、frame_duration_ms、svg、optimize_prompt_options、extra；显式命令参数优先")
     parser.add_argument("--extra", help=_EXTRA_HELP)
     parser.add_argument("--svg-model", help="SVG 编写模型；省略时由服务选用默认值")
     parser.add_argument("--svg-reasoning-effort", help="SVG 编写模型的推理强度；省略时不指定")

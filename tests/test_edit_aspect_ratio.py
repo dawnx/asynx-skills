@@ -85,6 +85,7 @@ class EditAspectRatioTests(unittest.TestCase):
 
     def test_flux_edits_inherit_model_pixel_tiers_without_upgrading_cost(self):
         cases = [
+            ("flux-3.1-image", (3200, 2500), "2.5K", "32:25"),
             ("flux-3.1-image-fast", (3200, 2500), "2.5K", "32:25"),
             ("flux-3.1-image-quality", (4000, 3000), "3.5K", "4:3"),
             ("flux-3-image-klein", (768, 768), "768sq", "1:1"),

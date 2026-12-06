@@ -141,6 +141,7 @@ _FLUX_31_TIER_PIXELS = {
 # Only confirmed catalog identities establish these semantics. A similarly
 # named or custom model must not inherit another model's pixel mapping.
 _MODEL_TIER_PIXELS = {
+    "flux-3.1-image": _FLUX_31_TIER_PIXELS,
     "flux-3.1-image-fast": _FLUX_31_TIER_PIXELS,
     "flux-3.1-image-quality": _FLUX_31_TIER_PIXELS,
     "flux-3-image-klein": {
