@@ -109,7 +109,7 @@ class AudioTests(unittest.TestCase):
     def test_batch_quotes_each_text_and_does_not_leak_first_item_overrides(self):
         path = self.root / "speech.jsonl"
         path.write_text(json.dumps([{"text": " 短 ", "seed": 0, "extra": {"previous_text": "上文", "use_pvc_as_ivc": False}},
-                                    {"text": "这是长一点的文本。"}], ensure_ascii=False))
+                                    {"text": "这是长一点的文本。"}], ensure_ascii=False), encoding="utf-8")
         args = ("batch", "create", "--operation", "audio.speech", "--voice-id", "public-voice", "--items-file", str(path),
                 "--extra", '{"apply_text_normalization":"off","use_pvc_as_ivc":true}')
         quote = self.run_cli(*args, "--quote")
