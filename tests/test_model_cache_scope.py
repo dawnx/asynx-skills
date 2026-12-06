@@ -43,7 +43,8 @@ class ModelCacheScopeTests(unittest.TestCase):
             raw = (Path(directory) / "models.json").read_text()
             self.assertNotIn(first.api_key, raw)
             self.assertNotIn(second.api_key, raw)
-            self.assertNotIn("0.01", raw)
+            # Check the stored catalog, not a price-shaped substring in fetched_at.
+            self.assertEqual(json.loads(raw)["items"], current)
 
     def test_unscoped_catalog_is_ignored(self):
         client = AsynxClient("https://catalog.test", "asx-private")
