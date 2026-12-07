@@ -1,6 +1,24 @@
 # Asynx Agent Skills
 
-在支持 Agent Skills 且可执行 Python 脚本的 Agent 中，通过自然语言生成或编辑图片、制作 SVG 矢量图与 GIF 动画，并可由文字、图片或多视图生成 3D 模型，为其重新贴图、重拓扑、展开 UV、分割补全部件、绑定骨骼、套用动画与转换格式，或由一张图生成四视图与高斯泼溅文件。也可生成语音与音效。支持参考图、批量生成、进度查询与中断恢复，亦可在本机完成缩放、裁剪、切图与格式转换。
+[English](README.en.md) · [使用文档](https://docs.llmapi.site/zh/guide/agent-skill-asynx) · [游戏工作流](https://docs.llmapi.site/zh/guide/asynx-game-development) · [发行版本](https://github.com/dawnx/asynx-skills/releases)
+
+**让 AI 编程助手，也能制作游戏素材。**
+
+在 Codex、Claude Code 等支持 Agent Skills 和本地工具的助手中，用自然语言创作图片、视频、语音音效与 3D 模型。Asynx 支持参考图编辑、批量任务、进度查询和中断恢复，也能在本机缩放、裁剪、切图与转换图片格式。
+
+适用于游戏素材制作、产品设计和内容创作。Skill 与本地处理代码以 MIT 协议开源；在线生成使用 Asynx 服务，按账户报价计费，与 LLMAPI 共用余额。
+
+## 从一个游戏任务开始
+
+| 任务 | 制作流程 | 示例 |
+| --- | --- | --- |
+| 道具与技能图标 | 参考游戏截图 → 确认样图 → 按清单批量制作 | [游戏美术](https://docs.llmapi.site/zh/guide/asynx-prompts-game-art) |
+| 角色表情与场景变体 | 原始参考图 → 分别编辑 → 对照审核 | [多图参考与编辑](https://docs.llmapi.site/zh/guide/asynx-prompts-editing) |
+| 3D 道具与角色动画 | 文字、单图或多视图 → 模型 → 贴图、骨骼与预设动作 | [3D 与角色动画](https://docs.llmapi.site/zh/guide/asynx-prompts-3d) |
+| 台词与技能音效 | 选择音色或描述声音 → 生成 → 下载试听 | [音频工作流](https://docs.llmapi.site/zh/guide/asynx-workflows#audio) |
+| 素材接入游戏 | 核对项目规格 → 整理交付副本 → 授权接入 → 游戏内检查 | [完整项目流程](https://docs.llmapi.site/zh/guide/asynx-prompts-projects#game-integration) |
+
+项目接入与运行检查由具备相应工具的 Agent 完成。模型能力、生成效果和引擎导入要求需分别核对。
 
 ## 安装
 
@@ -39,7 +57,15 @@ npx skills add dawnx/asynx-skills -g
 
 ## 开始使用
 
-安装完成后，在对话中直接描述需求：
+安装并连接账户后，可以先发送：
+
+```text
+请用 Asynx 为我的游戏制作一个治疗药水图标。
+参考我提供的背包截图，先确认画风、视角、实际显示尺寸与透明背景要求。
+先告诉我样图报价，我确认后生成；完成后展示图片和保存位置，暂不替换游戏素材。
+```
+
+之后可以继续描述任务：
 
 - “生成一张机械键盘的产品图，横版。”
 - “把刚才那张键盘外壳换成深绿色，其他保持不变。”

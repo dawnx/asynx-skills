@@ -1,6 +1,6 @@
 ---
 name: asynx
-description: 通过 Asynx 创作和编辑图片、SVG/GIF、视频、语音、音效与 3D 素材，支持本地素材、批量任务、恢复与下载，也可处理本地静态图片。
+description: 通过 Asynx 创作和编辑图片、SVG/GIF、视频、语音、音效与 3D 素材。适用于游戏美术、角色动画和内容创作，支持参考图、批量任务、恢复下载与本地图片处理。
 ---
 
 # Asynx 媒体创作
@@ -48,6 +48,7 @@ edit --prompt "<修改要求>" --image "/absolute/path/input.png"
 | 登录排障、配置、更新 | [维护](references/setup.md) |
 | 模型探索、复杂提示词 | [模型与文档发现](references/model-prompting.md) |
 | CLI 尚未覆盖的 API 参数 | [通用请求](references/requests.md) |
+| 游戏素材规格、样图与项目交付 | [游戏素材工作流](references/game-assets.md) |
 
 更多说明从 [llms.txt](https://docs.llmapi.site/llms.txt) 按需选读。命令以本地帮助为准，API 结构核对 `contract status`，能力与价格查服务；文档不匹配或不可用时不猜新参数。
 

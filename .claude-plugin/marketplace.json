@@ -1,6 +1,6 @@
 {
   "name": "asynx-skills",
-  "description": "Asynx 图片、视频、音频与 3D 模型创作 Skill",
+  "description": "Asynx 游戏与设计素材创作 Skill：图片、视频、音频与 3D 工作流",
   "owner": {
     "name": "dawnx"
   },
@@ -8,7 +8,7 @@
     {
       "name": "asynx",
       "source": "./",
-      "description": "通过 Asynx 创作图片、SVG/GIF、视频、语音、音效与 3D 模型，支持编辑、批量任务与中断恢复"
+      "description": "在 Agent 中创作游戏与设计素材：图片、SVG/GIF、视频、语音音效与 3D 模型，支持编辑、批量任务与中断恢复"
     }
   ]
 }

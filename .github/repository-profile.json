@@ -1,0 +1,15 @@
+{
+  "description": "Create game and design assets in Codex and Claude Code: images, video, speech, sound effects and 3D models. Batch workflows with resumable tasks.",
+  "homepage": "https://docs.llmapi.site/en/guide/asynx-game-development",
+  "topics": [
+    "agent-skills",
+    "claude-code",
+    "codex",
+    "game-development",
+    "game-assets",
+    "image-generation",
+    "3d-generation",
+    "text-to-speech",
+    "ai-tools"
+  ]
+}
