@@ -1,8 +1,8 @@
 # Asynx Agent Skills
 
-[English](README.en.md) · [使用文档](https://docs.llmapi.site/zh/guide/agent-skill-asynx) · [游戏工作流](https://docs.llmapi.site/zh/guide/asynx-game-development) · [发行版本](https://github.com/dawnx/asynx-skills/releases)
+[English](README.en.md) · [LLMAPI 官网](https://llmapi.site) · [模型价格](https://llmapi.site/pricing) · [使用文档](https://docs.llmapi.site/zh/guide/agent-skill-asynx) · [游戏工作流](https://docs.llmapi.site/zh/guide/asynx-game-development) · [发行版本](https://github.com/dawnx/asynx-skills/releases)
 
-**让 AI 编程助手，也能制作游戏素材。**
+**用 AI Agent 制作游戏素材。**
 
 在 Codex、Claude Code 等支持 Agent Skills 和本地工具的助手中，用自然语言创作图片、视频、语音音效与 3D 模型。Asynx 支持参考图编辑、批量任务、进度查询和中断恢复，也能在本机缩放、裁剪、切图与转换图片格式。
 

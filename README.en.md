@@ -1,8 +1,8 @@
 # Asynx Agent Skills
 
-[简体中文](README.md) · [Documentation](https://docs.llmapi.site/en/guide/agent-skill-asynx) · [Game workflows](https://docs.llmapi.site/en/guide/asynx-game-development) · [Releases](https://github.com/dawnx/asynx-skills/releases)
+[简体中文](README.md) · [LLMAPI](https://llmapi.site) · [Pricing](https://llmapi.site/pricing) · [Documentation](https://docs.llmapi.site/en/guide/agent-skill-asynx) · [Game workflows](https://docs.llmapi.site/en/guide/asynx-game-development) · [Releases](https://github.com/dawnx/asynx-skills/releases)
 
-**Give your coding agent the tools to create game assets.**
+**Create game assets with your AI agent.**
 
 Create and edit images, SVGs, GIFs, video, speech, sound effects and 3D models from natural-language requests in Codex, Claude Code and other agents with Skills and local tools. Use reference assets, run batches, track progress and resume interrupted tasks. Resize, crop, slice and convert static images locally.
 
