@@ -609,8 +609,8 @@ class TaskContractTests(unittest.TestCase):
         def task(task_id):
             result, request_id = fail(task_id)
             result.update(status="failed", error={
-                "code": "asynx_insufficient_balance", "message": "developer text",
-                "next_step": "fix_account", "user_message": "账户余额不足，请充值后再提交。",
+                "code": "insufficient_balance", "message": "developer text",
+                "next_step": "fix_account", "user_message": "你的账号余额不足。",
             })
             return result, request_id
 
