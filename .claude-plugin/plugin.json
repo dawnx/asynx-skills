@@ -1,7 +1,7 @@
 {
   "name": "asynx",
   "description": "在 Agent 中创作游戏与设计素材：图片、SVG/GIF、视频、语音音效与 3D 模型，支持编辑、批量任务与中断恢复",
-  "version": "0.7.8",
+  "version": "0.7.9",
   "author": {
     "name": "dawnx"
   },
