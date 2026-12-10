@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any, ClassVar
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT / "skills" / "asynx" / "runtime"))
@@ -183,6 +184,12 @@ class AssetClientTestCase(unittest.TestCase):
             "http://169.254.169.254/latest/meta-data",
         ):
             with self.subTest(download_url=download_url):
+                host = urlsplit(download_url).hostname
+                try:
+                    socket.getaddrinfo(host, 9)
+                except OSError:
+                    # Windows does not resolve shorthand forms such as 127.1, so they reach nothing.
+                    self.skipTest(f"{host} does not resolve on this platform")
                 with self.assertRaises(AsxError) as caught:
                     client.asset("task", 0, download_url)
                 self.assertEqual(caught.exception.code, "asset_address_blocked")
