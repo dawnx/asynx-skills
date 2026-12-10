@@ -6,13 +6,21 @@ import json
 import random
 import re
 import secrets
+import socket
 import time
 from http.client import IncompleteRead
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urljoin, urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import (
+    HTTPHandler,
+    HTTPRedirectHandler,
+    HTTPSHandler,
+    OpenerDirector,
+    Request,
+    build_opener,
+)
 
 from .config import validate_base_url
 from .constants import (
@@ -154,9 +162,8 @@ def _origin(value: str) -> tuple[str, str, int | None]:
     return parts.scheme.lower(), (parts.hostname or "").lower(), parts.port
 
 
-def _validate_asset_url(
-    value: str, *, redirect: bool = False, allow_local: bool = False
-) -> str:
+def _validate_asset_url(value: str, *, redirect: bool = False) -> str:
+    """The address's form; where it leads is checked when connecting."""
     code = "invalid_asset_redirect" if redirect else "invalid_asset_url"
     message = "结果文件的跳转地址无效，请查询原任务后重新下载。" if redirect else "结果文件的下载地址无效，请查询原任务后重新下载。"
     if value != value.strip() or any(char.isspace() for char in value):
@@ -174,15 +181,119 @@ def _validate_asset_url(
         or parts.fragment
     ):
         raise AsxError(message, code=code)
-    try:
-        address = ipaddress.ip_address(parts.hostname)
-    except ValueError:
-        address = None
-    if address is not None and (
-        address.is_private or address.is_loopback or address.is_link_local
-    ) and not allow_local:
-        raise AsxError("结果下载地址指向本地或内网，已停止下载。请检查服务配置，或联系服务支持。", code=code)
     return value
+
+
+# Proxy tools in fake-IP mode (Clash, mihomo, Surge, sing-box) answer every DNS
+# lookup from this benchmarking range and carry the connection themselves.
+_FAKE_IP_NETWORK = ipaddress.ip_network("198.18.0.0/15")
+_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def _serves_locally(base_url: str) -> bool:
+    """A service on this machine hands out download addresses on this machine."""
+    return urlsplit(base_url).hostname in _LOCAL_HOSTS
+
+
+def _public_address(value: str) -> bool:
+    address = ipaddress.ip_address(value.split("%", 1)[0])
+    if isinstance(address, ipaddress.IPv6Address):
+        embedded = address.ipv4_mapped or address.sixtofour or (address.teredo or (None, None))[1]
+        if embedded is not None:
+            address = embedded
+    if isinstance(address, ipaddress.IPv4Address) and address in _FAKE_IP_NETWORK:
+        return True
+    return address.is_global and not address.is_multicast
+
+
+def _blocked_address() -> AsxError:
+    return AsxError(
+        "结果下载地址指向本地或内网，已停止下载。请检查服务配置，或联系服务支持。",
+        code="asset_address_blocked",
+        next_step="contact_support",
+    )
+
+
+def _resolve(host: str, port: int) -> list[tuple[Any, ...]]:
+    return socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
+
+
+def _connect_public(
+    address: tuple[str, int], timeout: Any = None, source_address: Any = None
+) -> socket.socket:
+    """Connect only to the public addresses this lookup returned, never resolving twice.
+
+    Checking the name and then letting the socket resolve it again would let a
+    DNS answer change between the two lookups and reach the local network.
+    """
+    host, port = address
+    candidates = [info for info in _resolve(host, port) if _public_address(str(info[4][0]))]
+    if not candidates:
+        raise _blocked_address()
+    last_error: OSError | None = None
+    for family, socktype, proto, _name, sockaddr in candidates:
+        sock = socket.socket(family, socktype, proto)
+        try:
+            if timeout is not socket._GLOBAL_DEFAULT_TIMEOUT:  # type: ignore[attr-defined]
+                sock.settimeout(timeout)
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(sockaddr)
+            return sock
+        except OSError as exc:
+            sock.close()
+            last_error = exc
+    assert last_error is not None
+    raise last_error
+
+
+def _check_proxied_target(host: str, port: int) -> None:
+    """A proxy resolves the name itself; refuse names that point inward from here.
+
+    A name this machine cannot resolve is left to the proxy, which may be the
+    only route to it.
+    """
+    try:
+        infos = _resolve(host, port)
+    except (OSError, UnicodeError):
+        return
+    if not all(_public_address(str(info[4][0])) for info in infos):
+        raise _blocked_address()
+
+
+def _public_only(http_class: Callable[..., Any], request: Request) -> Callable[..., Any]:
+    target = urlsplit(request.full_url)
+    host = target.hostname or ""
+    port = target.port or (443 if target.scheme.lower() == "https" else 80)
+    # urllib marks a plain HTTP proxy through the selector and HTTPS through a tunnel.
+    proxied = request.has_proxy() or bool(getattr(request, "_tunnel_host", None))
+
+    def connection(*args: Any, **kwargs: Any) -> Any:
+        if proxied:
+            _check_proxied_target(host, port)
+            return http_class(*args, **kwargs)
+        conn = http_class(*args, **kwargs)
+        conn._create_connection = _connect_public
+        return conn
+
+    return connection
+
+
+class _PublicHTTPHandler(HTTPHandler):
+    def do_open(self, http_class: Any, req: Request, **kwargs: Any) -> Any:  # type: ignore[override]
+        return super().do_open(_public_only(http_class, req), req, **kwargs)
+
+
+class _PublicHTTPSHandler(HTTPSHandler):
+    def do_open(self, http_class: Any, req: Request, **kwargs: Any) -> Any:  # type: ignore[override]
+        return super().do_open(_public_only(http_class, req), req, **kwargs)
+
+
+def _asset_opener(base_url: str) -> OpenerDirector:
+    """Download addresses come from the service and storage it does not run."""
+    if _serves_locally(base_url):
+        return build_opener(_NoRedirect())
+    return build_opener(_NoRedirect(), _PublicHTTPHandler(), _PublicHTTPSHandler())
 
 
 def _validate_api_redirect(value: str, *, base_url: str) -> str:
@@ -527,10 +638,7 @@ class AsynxClient:
         url = (
             self._url(f"/v1/tasks/{quote(task_id, safe='')}/assets/{index}")
             if download_url is None
-            else _validate_asset_url(
-                download_url,
-                allow_local=urlsplit(self.base_url).hostname in {"localhost", "127.0.0.1", "::1"},
-            )
+            else _validate_asset_url(download_url)
         )
         if metrics is not None:
             metrics.update(
@@ -542,7 +650,7 @@ class AsynxClient:
         headers = dict(_CLIENT_HEADERS)
         if _origin(url) == _origin(self.base_url):
             headers["Authorization"] = f"Bearer {self.api_key}"
-        opener = build_opener(_NoRedirect())
+        opener = _asset_opener(self.base_url)
         for _redirect in range(MAX_REDIRECTS + 1):
             for attempt in range(MAX_HTTP_ATTEMPTS):
                 request = Request(url, headers=headers, method="GET")
@@ -571,18 +679,16 @@ class AsynxClient:
                                 code="invalid_asset_redirect",
                             ) from exc
                         next_url = urljoin(url, location)
-                        next_url = _validate_asset_url(
-                            next_url,
-                            redirect=True,
-                            allow_local=urlsplit(self.base_url).hostname
-                            in {"localhost", "127.0.0.1", "::1"},
-                        )
+                        next_url = _validate_asset_url(next_url, redirect=True)
                         headers = dict(_CLIENT_HEADERS)
                         if _origin(next_url) == _origin(self.base_url):
                             headers["Authorization"] = f"Bearer {self.api_key}"
                         url = next_url
                         break
-                    raw = exc.read()
+                    try:
+                        raw = _read_limited(exc, limit=MAX_API_RESPONSE_BYTES, context="Asset error")
+                    finally:
+                        exc.close()
                     if (
                         exc.code in TRANSIENT_HTTP_STATUSES
                         and attempt + 1 < MAX_HTTP_ATTEMPTS
@@ -625,15 +731,14 @@ class AsynxClient:
 
         if max_bytes <= 0:
             raise AsxError("下载大小上限必须为正数。", code="invalid_download_limit")
-        allow_local = urlsplit(self.base_url).hostname in {"localhost", "127.0.0.1", "::1"}
         url = (
             self._url(f"/v1/tasks/{quote(task_id, safe='')}/assets/{index}")
             if download_url is None
-            else _validate_asset_url(download_url, allow_local=allow_local)
+            else _validate_asset_url(download_url)
         )
         if metrics is not None:
             metrics.update(source="download_url" if download_url else "asset_endpoint", download_url=download_url)
-        opener = build_opener(_NoRedirect())
+        opener = _asset_opener(self.base_url)
         complete = False
         try:
             for _redirect in range(MAX_REDIRECTS + 1):
@@ -685,7 +790,7 @@ class AsynxClient:
                             exc.close()
                             if not location:
                                 raise AsxError("结果文件缺少有效的下载地址，请查询原任务后重新下载。", code="invalid_asset_redirect") from exc
-                            url = _validate_asset_url(urljoin(url, location), redirect=True, allow_local=allow_local)
+                            url = _validate_asset_url(urljoin(url, location), redirect=True)
                             break
                         try:
                             raw = _read_limited(exc, limit=MAX_API_RESPONSE_BYTES, context="Asset error")

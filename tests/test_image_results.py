@@ -81,6 +81,24 @@ class ImageResultsTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(AsxError):
                 svg_details(value.encode())
 
+    def test_download_never_replaces_an_existing_file(self):
+        # A repeated prefix used to overwrite the person's earlier file silently.
+        from asxlib.tasks import download_assets
+
+        svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="2" height="1"/>'
+
+        class Client:
+            def asset(self, *args, **kwargs):
+                return svg, "image/svg+xml"
+
+        existing = self.root / "hero-0.svg"
+        existing.write_bytes(b"mine")
+        task = {"id": "svg_task", "task_type": "image.generate", "result": {"assets": [{"index": 0}]}}
+        files = download_assets(Client(), task, str(self.root), prefix="hero")
+        self.assertEqual(existing.read_bytes(), b"mine")
+        self.assertEqual(Path(files[0]).name, "hero-0-2.svg")
+        self.assertEqual(Path(files[0]).read_bytes(), svg)
+
     def test_svg_viewbox_does_not_invent_pixel_dimensions(self):
         from asxlib.svg_results import svg_details
         responsive = svg_details(b'<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="-10 0 200.5 100.25"/>')

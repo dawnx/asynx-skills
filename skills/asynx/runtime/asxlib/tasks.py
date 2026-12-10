@@ -228,8 +228,14 @@ def _extension(content_type: str | None, data: bytes) -> str:
 
 
 def _unique_output_path(directory: Path, base_name: str, extension: str) -> Path:
+    """A name in ``directory`` that no file uses yet, so a result never replaces the person's file."""
     safe_name = _SAFE_PATH_COMPONENT.sub("_", base_name).strip("._") or "asset"
-    return directory / f"{safe_name}.{extension}"
+    candidate = directory / f"{safe_name}.{extension}"
+    number = 2
+    while candidate.exists() or candidate.is_symlink():
+        candidate = directory / f"{safe_name}-{number}.{extension}"
+        number += 1
+    return candidate
 
 
 def _is_model_file(path: Path) -> bool:
@@ -488,9 +494,10 @@ def download_assets(
                 size_bytes = len(data)
                 checksum = hashlib.sha256(data).hexdigest()
                 temporary.write_bytes(data)
+            # A damaged earlier download is replaced in place, but only inside this output directory.
             path = (
                 Path(cached_path)
-                if isinstance(cached_path, str) and cached_path
+                if isinstance(cached_path, str) and cached_path and Path(cached_path).parent == directory
                 else _unique_output_path(directory, f"{prefix or task_id}-{_asset_label(asset, is_view_task)}", extension)
             )
             path.parent.mkdir(parents=True, exist_ok=True)
