@@ -31,6 +31,8 @@
 
 `--output-format svg` / `gif` 请求原格式结果；透明背景、GIF 帧参数及嵌套参数先读模型说明，再查 `generate --help` 或 `edit --help`。不在本地维护模型能力表。
 
+拆层、抠图、深度图等多输出编辑，先读模型说明。说明写明一次请求可返回全部图层或多张结果时，用一个任务完成，不按对象拆成多个任务；按实际返回的 `files` 交付，层数与顺序以实际结果为准。
+
 分层 SVG 可内嵌 PNG/JPEG/WebP 图层，并通过 `@import` 引用 Google Fonts；runtime 只接受这两种外部内容。服务另给扁平预览时一并下载为 PNG，与 SVG 同列于 `files`/`images`：SVG 是结果，预览只用于快速查看。预览下载失败会显示 `preview_unavailable`，主结果仍可交付。单任务用 `wait "<id>"`、批次用 `batch status "<id>" --refresh` 补下载预览，无需重新生成。
 
 PNG、JPEG、WebP 和 SVG 结果以流式方式下载，单文件上限为 256 MiB。GIF 和本地参考图的限制不变。
