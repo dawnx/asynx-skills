@@ -31,6 +31,10 @@
 
 `--output-format svg` / `gif` 请求原格式结果；透明背景、GIF 帧参数及嵌套参数先读模型说明，再查 `generate --help` 或 `edit --help`。不在本地维护模型能力表。
 
+分层 SVG 可内嵌 PNG/JPEG/WebP 图层，并通过 `@import` 引用 Google Fonts；runtime 只接受这两种外部内容。服务另给扁平预览时一并下载为 PNG，与 SVG 同列于 `files`/`images`：SVG 是结果，预览只用于快速查看。预览下载失败会显示 `preview_unavailable`，主结果仍可交付。单任务用 `wait "<id>"`、批次用 `batch status "<id>" --refresh` 补下载预览，无需重新生成。
+
+PNG、JPEG、WebP 和 SVG 结果以流式方式下载，单文件上限为 256 MiB。GIF 和本地参考图的限制不变。
+
 GIF 可由文字或静态参考图生成，不是对已有 GIF 帧进行编辑；GIF/SVG 不能作为本地参考图。未指定尺寸时 runtime 使用自动尺寸，编辑也不继承静态图比例。用户明确参数保留，服务拒绝时不自动猜尺寸或改模式重提。
 
 `--params-file` 接受图片快捷命令参数及 `extra` 对象，例如 `{"extra":{"prompt_upsampling":false}}`；也可直接用 `--extra '{"prompt_upsampling":false}'` 传入 `input.extra`。批次清单各项可用 `extra` 覆盖共享设置。参数按第一层键合并，同名键由较具体的设置覆盖，嵌套对象整体替换，`false`、`0`、`null` 保留，空对象不会清空继承值。模型专属字段以当前模型说明为准；凭据、身份和传输设置不能放入 `extra`。

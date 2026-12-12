@@ -58,7 +58,6 @@ def _pillow() -> tuple[Any, Any, Any]:
         unidentified = importlib.import_module("PIL").UnidentifiedImageError
     except (ImportError, AttributeError) as exc:
         raise missing_pillow() from exc
-    image_module.MAX_IMAGE_PIXELS = MAX_SAFE_IMAGE_PIXELS
     return image_module, image_ops, unidentified
 
 
@@ -119,6 +118,11 @@ def _decoded_image(data: bytes) -> tuple[Any, str, int]:
         with warnings.catch_warnings():
             warnings.simplefilter("error", image_module.DecompressionBombWarning)
             with image_module.open(io.BytesIO(data)) as verified:
+                # Apply the input budget before decoding, without changing Pillow's
+                # process-wide threshold for later 8K output inspection.
+                width, height = verified.size
+                if width <= 0 or height <= 0 or width * height > MAX_SAFE_IMAGE_PIXELS:
+                    raise AsxError("图片像素过多，无法处理；请降低分辨率后重试。", code="image_pixel_limit_exceeded")
                 verified.verify()
             with image_module.open(io.BytesIO(data)) as source:
                 frame_count = int(getattr(source, "n_frames", 1))
@@ -143,9 +147,6 @@ def _decoded_image(data: bytes) -> tuple[Any, str, int]:
         raise AsxError("图片像素过多，无法处理；请降低分辨率后重试。", code="image_pixel_limit_exceeded") from exc
     except (unidentified, EOFError, OSError, SyntaxError, ValueError) as exc:
         raise AsxError("无法解析图片内容，请确认文件可正常打开，或重新导出图片。", code="invalid_image_content") from exc
-    width, height = image.size
-    if width <= 0 or height <= 0 or width * height > MAX_SAFE_IMAGE_PIXELS:
-        raise AsxError("图片像素过多，无法处理；请降低分辨率后重试。", code="image_pixel_limit_exceeded")
     return image, content_type, frame_count
 
 

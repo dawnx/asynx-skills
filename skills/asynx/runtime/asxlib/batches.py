@@ -309,10 +309,17 @@ def _pending_downloads(connection: sqlite3.Connection, batch_id: str) -> int:
     )
 
 
-def _completed_item_files(item: sqlite3.Row) -> list[str]:
-    # files_json may contain partial downloads; a saved download error keeps the
-    # item incomplete until all assets are retrieved and the error is cleared.
-    return [] if item["error_json"] else _available_files(item["files_json"])
+def _completed_item_files(item: sqlite3.Row, *, retry_preview: bool = False) -> list[str]:
+    # A missing preview is optional. Do not make batch wait loop indefinitely,
+    # but let an explicit refresh retry it using the primary files in the ledger.
+    if item["error_json"]:
+        try:
+            error = json.loads(item["error_json"])
+        except (TypeError, ValueError):
+            return []
+        if retry_preview or not isinstance(error, dict) or error.get("code") != "preview_unavailable":
+            return []
+    return _available_files(item["files_json"])
 
 
 def batch_summary(connection: sqlite3.Connection, batch: sqlite3.Row) -> dict[str, Any]:
@@ -908,7 +915,7 @@ def _attach_batch_results(
             *stored_files, *ledger_files.get(str(row["idempotency_key"]), []),
         ]))
         available = [path for path in stored_files if isinstance(path, str) and Path(path).is_file()]
-        if row["status"] == "succeeded" and (error or not _available_files(row["files_json"])):
+        if row["status"] == "succeeded" and not _completed_item_files(row):
             download_errors.append({
                 **identity,
                 "error": error or {
@@ -1063,7 +1070,7 @@ def poll_batch(
         if (
             batch["status"] == "completed"
             or (batch["status"] == "canceled" and not batch["cancel_requested"])
-        ) and not summary["pending_download"]:
+        ) and not summary["pending_download"] and not _refresh_only:
             if _include_results:
                 _attach_batch_results(connection, batch, summary)
             return {"ok": not summary["partial"], "batch": summary, "finished": True}
@@ -1256,8 +1263,11 @@ def poll_batch(
         ).fetchall()
         downloaded = 0
         for item in remote_items:
+            retry_preview = False
             if item["status"] == "succeeded" and _completed_item_files(item):
-                continue
+                if not (_refresh_only and item["error_json"]):
+                    continue
+                retry_preview = True
             remote_task_id: str | None = item["task_id"]
             if not isinstance(remote_task_id, str):
                 continue
@@ -1271,6 +1281,9 @@ def poll_batch(
                     "sequence": item["sequence"], "task_id": remote_task_id,
                     "error": exc.payload().get("error"),
                 })
+                if retry_preview:
+                    # Preserve both the successful task and the warning on query failure.
+                    continue
                 permanent = exc.http_status in {400, 404, 410, 422}
                 if state_task_row is not None and permanent:
                     update_state_task(
@@ -1295,6 +1308,8 @@ def poll_batch(
                 connection.commit()
                 continue
             status = task.get("status")
+            if retry_preview and status != "succeeded":
+                continue
             if not isinstance(status, str) or status not in KNOWN_STATUSES:
                 refresh_errors.append({
                     "sequence": item["sequence"], "task_id": remote_task_id,
@@ -1335,8 +1350,9 @@ def poll_batch(
                     )
                 connection.commit()
             files: list[str] | None = None
+            preview_warnings: list[dict[str, Any]] = []
             if status == "succeeded":
-                files = _completed_item_files(item)
+                files = _completed_item_files(item, retry_preview=retry_preview)
                 if not files:
                     completed_files: list[str] = []
                     try:
@@ -1348,6 +1364,7 @@ def poll_batch(
                             metrics=asset_downloads,
                             local_task_id=batch_local_task_id,
                             completed_files=completed_files,
+                            warnings=preview_warnings,
                         )
                         downloaded += len(files)
                     except AsxError as exc:
@@ -1376,7 +1393,11 @@ def poll_batch(
                 status=status,
                 request_id=request_id,
                 files=files,
-                error=failure,
+                error=failure or ({
+                    "code": preview_warnings[0]["code"],
+                    "message": "结果已保存，预览图暂时无法下载。需要预览图时可刷新原批次，无需重新生成。",
+                    "next_action_args": ["batch", "status", batch["id"], "--refresh"],
+                } if preview_warnings else None),
             )
             if failure is not None and status == "failed" and failure["next_step"] in PAUSING_STEPS and not auto_paused:
                 # Balance and budgets are checked after acceptance, so they arrive as a

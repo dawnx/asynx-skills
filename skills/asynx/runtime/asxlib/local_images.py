@@ -28,7 +28,6 @@ def _pillow() -> tuple[Any, Any, Any, Any, Any]:
         unidentified = importlib.import_module("PIL").UnidentifiedImageError
     except (ImportError, AttributeError) as exc:
         raise missing_pillow() from exc
-    image.MAX_IMAGE_PIXELS = MAX_SAFE_IMAGE_PIXELS
     return image, image_chops, image_color, image_ops, unidentified
 
 

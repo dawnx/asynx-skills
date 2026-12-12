@@ -96,7 +96,7 @@ def media_file_info(path: Path, *, model_content_type_hint: str | None = None) -
     elif header.startswith((b"GIF87a", b"GIF89a")):
         kind, content_type, extension = "image", "image/gif", "gif"
     elif is_svg(header):
-        svg_details(path.read_bytes())
+        svg_details(path)
         kind, content_type, extension = "image", "image/svg+xml", "svg"
     elif _is_mp4(header, size):
         kind, content_type, extension = "video", "video/mp4", "mp4"

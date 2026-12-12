@@ -20,6 +20,8 @@ from .config import default_output_root, max_wait_seconds
 from .constants import (
     DEFAULT_OUTPUT_DIR,
     KNOWN_STATUSES,
+    MAX_ASSET_RESPONSE_BYTES,
+    MAX_IMAGE_RESULT_BYTES,
     TASK_WAIT_SECONDS,
     TERMINAL_STATUSES,
     UTC,
@@ -34,7 +36,6 @@ from .images import (
 )
 from .media_results import (
     attach_media_details,
-    image_mime,
     incomplete_model_file,
     media_file_info,
     model_content_type,
@@ -214,19 +215,6 @@ def wait_for_terminal(
             raise
 
 
-def _extension(content_type: str | None, data: bytes) -> str:
-    normalized = (content_type or "").split(";", 1)[0].strip().lower()
-    if normalized in {"image/jpeg", "image/jpg"}:
-        return "jpg"
-    if normalized == "image/webp":
-        return "webp"
-    if normalized == "image/png":
-        return "png"
-    return {"image/jpeg": "jpg", "image/webp": "webp", "image/png": "png", "image/gif": "gif", "image/svg+xml": "svg"}[
-        image_mime(data)
-    ]
-
-
 def _unique_output_path(directory: Path, base_name: str, extension: str) -> Path:
     """A name in ``directory`` that no file uses yet, so a result never replaces the person's file."""
     safe_name = _SAFE_PATH_COMPONENT.sub("_", base_name).strip("._") or "asset"
@@ -351,14 +339,15 @@ def _download_previews(
     local_task_id: str | None,
     warnings: list[dict[str, Any]] | None,
 ) -> None:
-    """Fetch a 3D task's optional preview images; a missing or failed one never fails delivery."""
+    """Fetch optional preview images (a 3D model's or a layered SVG's); a failed one never fails delivery."""
     result = task["result"]
     auxiliary = result.get("auxiliary_assets")
-    model_indices = {asset["index"] for asset in result["assets"]}
+    primary_indices = {asset["index"] for asset in result["assets"]}
+    is_model_task = str(task.get("task_type", "")).startswith("model.")
     for asset in auxiliary if isinstance(auxiliary, list) else []:
         if (
             not isinstance(asset, dict) or asset.get("kind") != "image"
-            or not isinstance(asset.get("index"), int) or asset["index"] in model_indices
+            or not isinstance(asset.get("index"), int) or asset["index"] in primary_indices
         ):
             continue
         try:
@@ -371,7 +360,11 @@ def _download_previews(
             if warnings is not None:
                 warnings.append({
                     "code": "preview_unavailable",
-                    "message": "3D 模型已保存，但预览图未能下载，不影响模型文件；需要预览图时可通过 wait 补下载。",
+                    "message": (
+                        "3D 模型已保存，但预览图未能下载，不影响模型文件；需要预览图时可通过 wait 补下载。"
+                        if is_model_task else
+                        "结果已保存，但预览图未能下载，不影响结果文件；需要预览图时可通过 wait 补下载。"
+                    ),
                 })
 
 
@@ -477,23 +470,26 @@ def download_assets(
             elif is_video_task or is_audio_task:
                 client.asset_to_file(task_id, index, temporary, download_url, metrics=asset_metrics)
                 file_info = media_file_info(temporary)
-            if is_video_task or is_model_task or is_audio_task:
-                if is_audio_task and file_info["kind"] != "audio":
-                    raise AsxError("音频任务未返回有效音频，请通过 wait 重新下载原任务。", code="invalid_audio_file")
-                if is_audio_task and type(asset.get("size_bytes")) is int and file_info["size_bytes"] != asset["size_bytes"]:
-                    raise AsxError("音频文件大小与任务记录不符，请通过 wait 重新下载原任务。", code="invalid_audio_file")
-                actual_mime = str(file_info["content_type"])
-                has_video = has_video or file_info["kind"] == "video"
-                extension = str(file_info["extension"])
-                size_bytes = int(file_info["size_bytes"])
-                checksum = str(file_info["sha256"])
             else:
-                data, _response_type = client.asset(task_id, index, download_url, metrics=asset_metrics)
-                actual_mime = image_mime(data)
-                extension = _extension(actual_mime, data)
-                size_bytes = len(data)
-                checksum = hashlib.sha256(data).hexdigest()
-                temporary.write_bytes(data)
+                declared_content_type = str(asset.get("content_type") or "").split(";", 1)[0].strip().lower()
+                limit = MAX_ASSET_RESPONSE_BYTES if declared_content_type == "image/gif" else MAX_IMAGE_RESULT_BYTES
+                client.asset_to_file(
+                    task_id, index, temporary, download_url, metrics=asset_metrics, max_bytes=limit,
+                )
+                file_info = media_file_info(temporary)
+                if file_info["kind"] != "image":
+                    raise AsxError("结果需为 PNG、JPEG、WebP、GIF 或 SVG。", code="unsupported_image_format")
+                if file_info["content_type"] == "image/gif" and file_info["size_bytes"] > MAX_ASSET_RESPONSE_BYTES:
+                    raise AsxError("GIF 超过本地下载大小上限，请联系服务支持获取文件。", code="response_too_large")
+            if is_audio_task and file_info["kind"] != "audio":
+                raise AsxError("音频任务未返回有效音频，请通过 wait 重新下载原任务。", code="invalid_audio_file")
+            if is_audio_task and type(asset.get("size_bytes")) is int and file_info["size_bytes"] != asset["size_bytes"]:
+                raise AsxError("音频文件大小与任务记录不符，请通过 wait 重新下载原任务。", code="invalid_audio_file")
+            actual_mime = str(file_info["content_type"])
+            has_video = has_video or file_info["kind"] == "video"
+            extension = str(file_info["extension"])
+            size_bytes = int(file_info["size_bytes"])
+            checksum = str(file_info["sha256"])
             # A damaged earlier download is replaced in place, but only inside this output directory.
             path = (
                 Path(cached_path)
@@ -537,7 +533,8 @@ def download_assets(
             "任务返回了附件，但没有可交付的 MP4 视频。已下载的文件仍保留，请检查原任务。",
             code="missing_video_asset", task_id=task_id,
         )
-    if is_model_task:
+    # Image auxiliaries are previews of a primary result, such as a layered SVG's flat rendering.
+    if is_model_task or task_type.startswith("image."):
         _download_previews(
             client, task, output_dir, files, prefix=prefix, metrics=metrics,
             local_task_id=local_task_id, warnings=warnings,

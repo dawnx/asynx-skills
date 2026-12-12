@@ -70,6 +70,11 @@ class FakeClient:
             "result": {"assets": [{"index": 0}]},
         }, "poll"
 
+    def asset_to_file(self, task_id, index, destination, url, *, metrics, max_bytes):
+        data, content_type = self.asset(task_id, index, url, metrics=metrics)
+        destination.write_bytes(data)
+        return content_type
+
     def asset(self, task_id, index, url, *, metrics):
         if self.reject_download:
             raise AsxError("download interrupted", code="network_error")

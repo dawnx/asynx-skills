@@ -220,6 +220,47 @@ class BatchQueryResultTests(unittest.TestCase):
         self.assertEqual(asset_requests, [0, 1, 1])
         self.assertEqual(len(self.client.submitted), 1)
 
+    def test_failed_preview_does_not_block_delivery_and_refresh_retries_only_the_preview(self):
+        batch_id = self.create()
+        original_task = self.client.task
+        original_asset = self.client.asset
+        requests = []
+        fail_preview = True
+
+        def task(task_id):
+            result, request_id = original_task(task_id)
+            result["result"]["auxiliary_assets"] = [{"index": 1, "kind": "image", "role": "output_preview"}]
+            return result, request_id
+
+        def asset(task_id, index, *args, **kwargs):
+            requests.append(index)
+            if index == 0:
+                return b'<svg width="4" height="4"/>', "image/svg+xml"
+            if index == 1 and fail_preview:
+                raise AsxError("preview unavailable", code="asset_expired")
+            return original_asset(task_id, index, *args, **kwargs)
+
+        with patch.object(self.client, "task", side_effect=task), patch.object(
+            self.client, "asset", side_effect=asset,
+        ):
+            first = batches.wait_for_batch(self.client, batch_id, interval=1, max_wait=1)["batch"]
+            self.assertEqual(first["status"], "completed")
+            self.assertEqual(first["pending_download"], 0)
+            self.assertEqual(first["download_errors"], [])
+            self.assertEqual([Path(path).suffix for path in first["files"]], [".svg"])
+            self.assertEqual(first["warnings"][0]["code"], "preview_unavailable")
+            self.assertEqual(batches.batch_status(batch_id)["batch"]["warnings"], first["warnings"])
+
+            fail_preview = False
+            recovered = batches.refresh_batch(self.client, batch_id)["batch"]
+
+        self.assertEqual(recovered["pending_download"], 0)
+        self.assertEqual([Path(path).suffix for path in recovered["files"]], [".svg", ".png"])
+        self.assertNotIn("warnings", recovered)
+        self.assertEqual(recovered["download_errors"], [])
+        self.assertEqual(requests, [0, 1, 1])
+        self.assertEqual(len(self.client.submitted), 1)
+
     def test_wait_on_paused_batch_returns_without_sleep_or_submission(self):
         batch_id = self.create()
         batches.set_batch_paused(batch_id, True)

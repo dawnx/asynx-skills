@@ -9,7 +9,7 @@ import warnings
 from pathlib import Path
 from typing import Any
 
-from .constants import MAX_ASSET_RESPONSE_BYTES, MAX_SAFE_IMAGE_PIXELS
+from .constants import MAX_ASSET_RESPONSE_BYTES, MAX_IMAGE_RESULT_PIXELS, MAX_SAFE_IMAGE_PIXELS
 from .errors import AsxError
 from .svg_results import svg_details
 
@@ -55,7 +55,7 @@ def attach_image_details(
         path = Path(value)
         if path.suffix.lower() == ".svg":
             try:
-                details.append({"path": value, "size_bytes": path.stat().st_size, **svg_details(path.read_bytes())})
+                details.append({"path": value, "size_bytes": path.stat().st_size, **svg_details(path)})
             except (OSError, AsxError):
                 notices.append({"code": "image_metadata_unavailable", "path": value, "message": "无法读取 SVG 元数据，文件路径已保留。"})
             continue
@@ -67,16 +67,17 @@ def attach_image_details(
                 warnings.simplefilter("error", image_module.DecompressionBombWarning)
                 with image_module.open(path) as source:
                     width, height = source.size
+                    image_format = str(source.format or "").lower()
+                    pixel_limit = MAX_SAFE_IMAGE_PIXELS if image_format == "gif" else MAX_IMAGE_RESULT_PIXELS
+                    if width <= 0 or height <= 0 or width * height > pixel_limit:
+                        raise ValueError("image dimensions outside inspection budget")
                     # Respect display orientation without modifying the downloaded file.
                     if source.getexif().get(274) in {5, 6, 7, 8}:
                         width, height = height, width
-                    image_format = str(source.format or "").lower()
                     if image_format == "gif":
                         frame_count, duration_ms = _gif_metadata(source, size_bytes)
                     else:
                         frame_count = int(getattr(source, "n_frames", 1))
-            if width <= 0 or height <= 0:
-                raise ValueError("invalid image dimensions")
         except (ImportError, OSError, EOFError, SyntaxError, ValueError, Warning):
             notices.append({
                 "code": "image_metadata_unavailable", "path": value,
