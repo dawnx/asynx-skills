@@ -1,6 +1,6 @@
 # Asynx Agent Skills
 
-[简体中文](README.md) · [LLMAPI](https://llmapi.site) · [Pricing](https://llmapi.site/pricing) · [Documentation](https://docs.llmapi.site/en/guide/agent-skill-asynx) · [Game workflows](https://docs.llmapi.site/en/guide/asynx-game-development) · [Releases](https://github.com/dawnx/asynx-skills/releases)
+[简体中文](README.md) · [LLMAPI](https://llmapi.io) · [Pricing](https://llmapi.io/pricing) · [Documentation](https://docs.llmapi.io/en/guide/agent-skill-asynx) · [Game workflows](https://docs.llmapi.io/en/guide/asynx-game-development) · [Releases](https://github.com/dawnx/asynx-skills/releases)
 
 **Create game assets with your AI agent.**
 
@@ -12,11 +12,11 @@ The Skill and local tools are MIT-licensed. Online generation uses the Asynx ser
 
 | Task | Workflow | Guide |
 | --- | --- | --- |
-| Item and skill icons | Existing game reference → approved sample → batch from an item list | [Game art](https://docs.llmapi.site/en/guide/asynx-prompts-game-art) |
-| Expressions and environment variants | Original reference → separate edits → comparison and review | [Image editing](https://docs.llmapi.site/en/guide/asynx-prompts-editing) |
-| 3D props and animated characters | Text, image or multiple views → model → textures, rigging and preset animations | [3D and animation](https://docs.llmapi.site/en/guide/asynx-prompts-3d) |
-| Dialogue and skill sounds | Voice selection or sound description → generation → download and listen | [Audio](https://docs.llmapi.site/en/guide/asynx-workflows#audio) |
-| Project integration | Check specifications → prepare delivery copies → integrate with permission → inspect in game | [Project workflow](https://docs.llmapi.site/en/guide/asynx-prompts-projects#game-integration) |
+| Item and skill icons | Existing game reference → approved sample → batch from an item list | [Game art](https://docs.llmapi.io/en/guide/asynx-prompts-game-art) |
+| Expressions and environment variants | Original reference → separate edits → comparison and review | [Image editing](https://docs.llmapi.io/en/guide/asynx-prompts-editing) |
+| 3D props and animated characters | Text, image or multiple views → model → textures, rigging and preset animations | [3D and animation](https://docs.llmapi.io/en/guide/asynx-prompts-3d) |
+| Dialogue and skill sounds | Voice selection or sound description → generation → download and listen | [Audio](https://docs.llmapi.io/en/guide/asynx-workflows#audio) |
+| Project integration | Check specifications → prepare delivery copies → integrate with permission → inspect in game | [Project workflow](https://docs.llmapi.io/en/guide/asynx-prompts-projects#game-integration) |
 
 Project integration and runtime checks rely on the agent's project tools. Verify model capabilities, generated results and engine import requirements separately. The Skill also supports product design and general media creation.
 
@@ -47,7 +47,7 @@ Select your agent when prompted, or add `-a codex`. Omit `-g` for installation i
 
 ### Connect
 
-Ask the agent to “Set up Asynx.” It prepares dependencies and checks existing configuration. If needed, sign in through the browser. If you only have an API key, configure it in your own terminal as instructed; do not paste it into chat. Manual MCP configuration is not required. [Connection guide](https://docs.llmapi.site/en/guide/agent-skill-asynx)
+Ask the agent to “Set up Asynx.” It prepares dependencies and checks existing configuration. If needed, sign in through the browser. If you only have an API key, configure it in your own terminal as instructed; do not paste it into chat. Manual MCP configuration is not required. [Connection guide](https://docs.llmapi.io/en/guide/agent-skill-asynx)
 
 ## Create your first game asset
 
@@ -66,7 +66,7 @@ Continue with “Create icons for the rest of this item list,” “Make a 3D mo
 
 Ask for a quote before submitting a single task or batch. Quotes do not create generation tasks. Submitted tasks can continue remotely after you leave the session; remaining batch items resume when the agent continues the batch. Interrupted waits or downloads reuse the existing task rather than generating again.
 
-Quotes and task bills use fractional credits and share the LLMAPI account balance. Different generation and 3D processing steps may have separate charges. Use the account quote and final task bill to track cost. [Billing](https://docs.llmapi.site/en/api/usage-billing)
+Quotes and task bills use fractional credits and share the LLMAPI account balance. Different generation and 3D processing steps may have separate charges. Use the account quote and final task bill to track cost. [Billing](https://docs.llmapi.io/en/api/usage-billing)
 
 ## Update
 
@@ -78,10 +78,12 @@ Use the same channel that installed the Skill:
 | Skills CLI | `npx skills update asynx -g` |
 | Manual | Replace the complete Skill directory |
 
-Keep credentials, task records and generated files. Reopen the agent session after updating. If migrating from `asynx-image`, follow the [migration guide](https://docs.llmapi.site/en/guide/agent-skill-asynx#migrate-the-old-entry-point).
+Keep credentials, task records and generated files. Reopen the agent session after updating. If migrating from `asynx-image`, follow the [migration guide](https://docs.llmapi.io/en/guide/agent-skill-asynx#migrate-the-old-entry-point).
+
+Starting with v0.7.12, the first configuration check or service request migrates the saved official URL from `https://asynx.llmapi.site/api` to `https://asynx.llmapi.io/api`. Keep your API key. If you signed in through the old domain, sign in again once. If `ASYNX_BASE_URL` points to the old address, unset it or change it to the new URL. Self-hosted URLs stay unchanged. Retry a failed download with the original task ID using `wait "<id>"` to avoid generating the result again.
 
 ## API and maintenance
 
-Use [Task API](https://docs.llmapi.site/en/guide/quickstart-asynx) for your own services or tools. [MCP](https://docs.llmapi.site/en/guide/asynx-mcp) is an optional remote integration.
+Use [Task API](https://docs.llmapi.io/en/guide/quickstart-asynx) for your own services or tools. [MCP](https://docs.llmapi.io/en/guide/asynx-mcp) is an optional remote integration.
 
 See the [Chinese README](README.md#维护固定契约) for contract imports, runtime packaging and validation commands. Read the installed CLI's help for supported parameters and query the service for current model capabilities and account pricing.

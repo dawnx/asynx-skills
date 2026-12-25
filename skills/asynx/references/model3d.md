@@ -46,4 +46,4 @@ model animate --source "<上一步成功的绑定任务 ID>" --animation preset:
 
 等待与恢复沿用主文。交付实际 `models`、`images` 和 `files`：四视图是图片；绑定检查只给结论，不虚构文件；有预览图时同时提供。只有实际检查后才说明拓扑、骨骼、动画或视觉质量，下载成功不代表这些已验收。3D 没有批次命令，多个任务仅在用户已授权范围内逐个执行。
 
-完整示例见 [媒体工作流](https://docs.llmapi.site/zh/guide/asynx-workflows.md#model3d)，参数见当前 `--help`。
+完整示例见 [媒体工作流](https://docs.llmapi.io/zh/guide/asynx-workflows.md#model3d)，参数见当前 `--help`。

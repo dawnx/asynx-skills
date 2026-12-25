@@ -19,7 +19,7 @@ from types import TracebackType
 from typing import Any, Literal
 
 from .config import state_path
-from .constants import UTC
+from .constants import DEFAULT_BASE_URL, LEGACY_BASE_URL, UTC
 from .errors import AsxError
 
 SCHEMA_VERSION = 2
@@ -414,6 +414,11 @@ def create_task_intent(
     return _row_dict(row)
 
 
+def submission_base_urls(base_url: str) -> tuple[str, ...]:
+    """The new official service can look up submissions journaled under its old URL."""
+    return (base_url, LEGACY_BASE_URL) if base_url == DEFAULT_BASE_URL else (base_url,)
+
+
 def unconfirmed_twin(
     connection: sqlite3.Connection, *, operation: str, request: Mapping[str, Any], base_url: str
 ) -> dict[str, Any] | None:
@@ -429,11 +434,13 @@ def unconfirmed_twin(
         ).fetchone()
         else ""
     )
+    urls = submission_base_urls(base_url)
+    placeholders = ", ".join("?" for _ in urls)
     row = connection.execute(
         "SELECT * FROM tasks WHERE status = 'submitting' AND remote_task_id IS NULL "
-        "AND operation = ? AND base_url = ? AND request_json = ? "
+        f"AND operation = ? AND base_url IN ({placeholders}) AND request_json = ? "
         f"{batch_keys}ORDER BY created_at DESC LIMIT 1",
-        (operation, base_url, _json(request)),
+        (operation, *urls, _json(request)),
     ).fetchone()
     return _row_dict(row) if row is not None else None
 

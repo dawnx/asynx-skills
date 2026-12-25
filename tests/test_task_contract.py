@@ -462,6 +462,30 @@ class TaskContractTests(unittest.TestCase):
         self.assertEqual(len(self.client.submitted), 1)
         self.assertEqual(tasks.local_task_status("local_other")["task"]["status"], "submitting")
 
+    def test_official_domain_change_preserves_duplicate_guard_and_same_key_recovery(self):
+        self.client.base_url = "https://asynx.llmapi.site/api"
+        arguments = ["generate", "--prompt", "cat", "--detach", "--output-dir", str(self.root)]
+        self.client.reject_submit = True
+        with self.assertRaises(AsxError) as lost:
+            self.execute(arguments)
+        local_id = lost.exception.details["local_id"]
+        self.client.reject_submit = False
+        self.client.base_url = "https://asynx.llmapi.io/api"
+        with self.assertRaises(AsxError) as stopped:
+            self.execute(arguments)
+        self.assertEqual(stopped.exception.code, "unconfirmed_submission_exists")
+        self.assertEqual(self.client.submitted, [])
+        with patch.object(self.client, "submission_scope", "b" * 64):
+            mismatch = tasks.recover_tasks(self.client, local_id)["tasks"][0]
+            self.assertEqual(mismatch["error"]["code"], "submission_identity_mismatch")
+        self.assertEqual(self.client.lookups, [])
+        with state.connect_db() as connection:
+            row = state.get_task(connection, local_task_id=local_id)
+        self.client.submitted.append((row["request"], row["idempotency_key"]))
+        result = tasks.recover_tasks(self.client, local_id)["tasks"][0]
+        self.assertEqual(result["task_id"], "task_1")
+        self.assertEqual(len(self.client.submitted), 1)
+
     def test_changed_identity_cannot_settle_or_replay_an_unanswered_submission(self):
         # A different key's empty lookup must never declare the old task uncreated.
         self.client.reject_submit = True

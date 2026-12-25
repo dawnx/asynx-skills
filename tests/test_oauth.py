@@ -157,6 +157,28 @@ class OAuthTests(unittest.TestCase):
         client.models()
         self.assertEqual(self.requests[-1][2], "Bearer " + self.tokens["access_token"])
 
+    def test_old_official_grant_requires_new_login_without_replaying_tokens(self):
+        old = "https://asynx.llmapi.site/api"
+        new = "https://asynx.llmapi.io/api"
+        with patch.object(self, "base", old):
+            saved = self.saved()
+        with patch.object(oauth, "oauth_request", return_value={}) as request:
+            # Login can be the first command after upgrading. A failed login must leave the file alone.
+            before = config.config_path().read_bytes()
+            with self.assertRaises(AsxError):
+                oauth.login(open_browser=False)
+            self.assertEqual(request.call_args.args[:2], (new, "/oauth/register"))
+            self.assertEqual(config.config_path().read_bytes(), before)
+            request.reset_mock()
+            status = config.config_status()
+            self.assertEqual(status["base_url"], new)
+            self.assertFalse(status["configured"])
+            self.assertEqual(config.read_config()["oauth"], saved)
+            with self.assertRaises(AsxError) as failure:
+                config.create_client()
+            self.assertEqual(failure.exception.code, "login_required")
+            request.assert_not_called()
+
     def test_denial_keeps_previous_login_and_does_not_exchange_code(self):
         self.saved()
         before = config.config_path().read_bytes()

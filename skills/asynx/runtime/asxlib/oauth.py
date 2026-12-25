@@ -18,8 +18,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from .config import _write_config, config_path, read_config, validate_base_url
-from .constants import DEFAULT_BASE_URL
+from .config import _write_config, config_path, read_config, setup_base_url, validate_base_url
 from .errors import AsxError
 from .oauth_page import callback_page
 from .output import log
@@ -146,7 +145,7 @@ def login(*, base_url: str | None = None, timeout: float = 300, open_browser: bo
     if os.environ.get("ASYNX_API_KEY"):
         raise AsxError("当前使用环境变量 API Key。请先移除 ASYNX_API_KEY，再使用浏览器登录。", code="credential_override")
     initial = read_config()
-    base = validate_base_url(base_url or os.environ.get("ASYNX_BASE_URL") or initial.get("base_url") or DEFAULT_BASE_URL)
+    base = setup_base_url(initial, base_url)
     state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     callback_path = "/callback/" + secrets.token_urlsafe(24)

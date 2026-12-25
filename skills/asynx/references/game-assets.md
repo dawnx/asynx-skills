@@ -9,4 +9,4 @@
 - 3D 任务按[模型操作](model3d.md)衔接生成、贴图、骨骼与预设动画；核对格式、面数、轴向与比例。生成完成不代表在引擎中检查过碰撞、动画或性能。
 - 仅要求交付素材时不改项目；已授权接入时复用项目现有资源体系，不额外要求重复确认。项目修改与运行验证由 Agent 的项目工具完成，不把它们描述为 Skill 自带的引擎插件。
 
-可复制的任务示例见[游戏工作流](https://docs.llmapi.site/zh/guide/asynx-game-development)、[批量图标](https://docs.llmapi.site/zh/guide/asynx-prompts-batch#game-item-batch)与[项目接入](https://docs.llmapi.site/zh/guide/asynx-prompts-projects#game-integration)。
+可复制的任务示例见[游戏工作流](https://docs.llmapi.io/zh/guide/asynx-game-development)、[批量图标](https://docs.llmapi.io/zh/guide/asynx-prompts-batch#game-item-batch)与[项目接入](https://docs.llmapi.io/zh/guide/asynx-prompts-projects#game-integration)。

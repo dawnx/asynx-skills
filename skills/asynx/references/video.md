@@ -15,4 +15,4 @@ video generate --first-frame "/absolute/path/start.png" --last-frame "/absolute/
 
 等待、恢复与补下载按主文执行，始终使用原任务 ID。交付实际 `videos` / `files`；`images` 可能只是封面。下载成功不代表已检查时长、音轨或内容，需验收时再检查用户指定部分。
 
-更多流程见 [媒体工作流](https://docs.llmapi.site/zh/guide/asynx-workflows.md#video)。
+更多流程见 [媒体工作流](https://docs.llmapi.io/zh/guide/asynx-workflows.md#video)。

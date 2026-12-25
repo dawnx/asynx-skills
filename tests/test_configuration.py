@@ -129,6 +129,44 @@ class ConfigurationPathTestCase(unittest.TestCase):
 
 
 class ConfigurationCLITestCase(unittest.TestCase):
+    def test_old_official_key_downloads_from_new_origin_and_preserves_settings(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, isolated_environment(Path(directory)), clear=True
+        ):
+            old = "https://asynx.llmapi.site/api"
+            new = "https://asynx.llmapi.io/api"
+            saved = {"api_key": "test-key", "base_url": old + "/", "output_dir": "art", "max_wait_seconds": 25}
+            config._write_config(saved, config.config_path())
+            client = config.create_client()
+            self.assertEqual(config.read_config(), {**saved, "base_url": new})
+            self.assertEqual(config.load_credentials(), ("test-key", new))
+            for url, expected_auth in ((new, "Bearer test-key"), (old, None)):
+                with self.subTest(url=url), patch("asxlib.client._asset_opener") as opener:
+                    response = opener.return_value.open.return_value.__enter__.return_value
+                    response.headers = {"Content-Type": "image/png"}
+                    response.read.side_effect = [b"asset", b""]
+                    body, _ = client.asset("task", 0, url + "/v1/tasks/task/assets/0")
+                    self.assertEqual(body, b"asset")
+                    request = opener.return_value.open.call_args.args[0]
+                    self.assertEqual(request.get_header("Authorization"), expected_auth)
+
+    def test_migration_respects_environment_and_custom_endpoints(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, isolated_environment(Path(directory)), clear=True
+        ):
+            old = "https://asynx.llmapi.site/api"
+            path = config.save_config("test-key", old)
+            before = path.read_bytes()
+            for override in (old, "https://example.org/api"):
+                with patch.dict(os.environ, ASYNX_BASE_URL=override):
+                    self.assertEqual(config.create_client().base_url, override)
+                    self.assertEqual(config.config_status()["base_url"], override)
+                    self.assertEqual(path.read_bytes(), before)
+            for custom in (old + "/custom", "https://example.org/api"):
+                config.save_config("test-key", custom)
+                self.assertEqual(config.create_client().base_url, custom)
+                self.assertEqual(config.read_config()["base_url"], custom)
+
     def test_configure_terminal_and_redirect_preserve_saved_key_without_exposing_it(self) -> None:
         for terminal in (True, False):
             with self.subTest(terminal=terminal), tempfile.TemporaryDirectory() as directory:
@@ -264,6 +302,7 @@ class ConfigurationCLITestCase(unittest.TestCase):
                 {canonical},
             )
             self.assertTrue(all(item["configured"] for item in statuses))
+            self.assertTrue(all(item["base_url"] == "https://asynx.llmapi.io/api" for item in statuses))
             self.assertTrue(all(item["credential_source"] == "config_file" for item in statuses))
             self.assertTrue(
                 all(
@@ -283,6 +322,7 @@ class ConfigurationCLITestCase(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(payload["configured"])
             self.assertEqual(payload["credential_source"], "environment")
+            self.assertEqual(payload["base_url"], "https://asynx.llmapi.io/api")
             self.assertTrue(payload["key_valid"])
             self.assertIn("ASYNX_API_KEY", payload["environment_overrides"])
             self.assertFalse(payload["config_exists"])

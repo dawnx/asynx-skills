@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from datetime import timezone
 
-VERSION = "0.7.11"
+VERSION = "0.7.12"
 UTC = timezone.utc
-DEFAULT_BASE_URL = "https://asynx.llmapi.site/api"
+DEFAULT_BASE_URL = "https://asynx.llmapi.io/api"
+LEGACY_BASE_URL = "https://asynx.llmapi.site/api"
 # How a request that names no model is recorded locally until the service
 # reports which model it used. Which model that is, is the service's decision.
 SERVICE_DEFAULT_MODEL = "default"

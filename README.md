@@ -1,6 +1,6 @@
 # Asynx Agent Skills
 
-[English](README.en.md) · [LLMAPI 官网](https://llmapi.site) · [模型价格](https://llmapi.site/pricing) · [使用文档](https://docs.llmapi.site/zh/guide/agent-skill-asynx) · [游戏工作流](https://docs.llmapi.site/zh/guide/asynx-game-development) · [发行版本](https://github.com/dawnx/asynx-skills/releases)
+[English](README.en.md) · [LLMAPI 官网](https://llmapi.io) · [模型价格](https://llmapi.io/pricing) · [使用文档](https://docs.llmapi.io/zh/guide/agent-skill-asynx) · [游戏工作流](https://docs.llmapi.io/zh/guide/asynx-game-development) · [发行版本](https://github.com/dawnx/asynx-skills/releases)
 
 **用 AI Agent 制作游戏素材。**
 
@@ -12,17 +12,17 @@
 
 | 任务 | 制作流程 | 示例 |
 | --- | --- | --- |
-| 道具与技能图标 | 参考游戏截图 → 确认样图 → 按清单批量制作 | [游戏美术](https://docs.llmapi.site/zh/guide/asynx-prompts-game-art) |
-| 角色表情与场景变体 | 原始参考图 → 分别编辑 → 对照审核 | [多图参考与编辑](https://docs.llmapi.site/zh/guide/asynx-prompts-editing) |
-| 3D 道具与角色动画 | 文字、单图或多视图 → 模型 → 贴图、骨骼与预设动作 | [3D 与角色动画](https://docs.llmapi.site/zh/guide/asynx-prompts-3d) |
-| 台词与技能音效 | 选择音色或描述声音 → 生成 → 下载试听 | [音频工作流](https://docs.llmapi.site/zh/guide/asynx-workflows#audio) |
-| 素材接入游戏 | 核对项目规格 → 整理交付副本 → 授权接入 → 游戏内检查 | [完整项目流程](https://docs.llmapi.site/zh/guide/asynx-prompts-projects#game-integration) |
+| 道具与技能图标 | 参考游戏截图 → 确认样图 → 按清单批量制作 | [游戏美术](https://docs.llmapi.io/zh/guide/asynx-prompts-game-art) |
+| 角色表情与场景变体 | 原始参考图 → 分别编辑 → 对照审核 | [多图参考与编辑](https://docs.llmapi.io/zh/guide/asynx-prompts-editing) |
+| 3D 道具与角色动画 | 文字、单图或多视图 → 模型 → 贴图、骨骼与预设动作 | [3D 与角色动画](https://docs.llmapi.io/zh/guide/asynx-prompts-3d) |
+| 台词与技能音效 | 选择音色或描述声音 → 生成 → 下载试听 | [音频工作流](https://docs.llmapi.io/zh/guide/asynx-workflows#audio) |
+| 素材接入游戏 | 核对项目规格 → 整理交付副本 → 授权接入 → 游戏内检查 | [完整项目流程](https://docs.llmapi.io/zh/guide/asynx-prompts-projects#game-integration) |
 
 项目接入与运行检查由具备相应工具的 Agent 完成。模型能力、生成效果和引擎导入要求需分别核对。
 
 ## 安装
 
-运行环境要求 Python 3.10+。已有 API Key 或浏览器授权时直接沿用；首次连接可在浏览器登录授权，仅持有 Key、没有网页登录权限的用户也可直接配置 Key。无需配置 MCP；仅使用本地图片处理功能时无需凭证。
+运行环境要求 Python 3.10+。已有 API Key 或有效的浏览器授权时直接沿用。首次连接可在浏览器登录授权，仅持有 Key、没有网页登录权限的用户也可直接配置 Key。无需配置 MCP，仅使用本地图片处理功能时无需凭证。
 
 ### Claude Code
 
@@ -51,7 +51,7 @@ npx skills add dawnx/asynx-skills -g
 
 ### 完成设置
 
-安装或升级后回到 Agent 对话，要求“设置 Asynx”。Agent 准备依赖并检查现有配置，已有 Key 或浏览器授权时直接沿用，不要求重新授权。
+安装或升级后回到 Agent 对话，要求“设置 Asynx”。Agent 准备依赖并检查现有配置，沿用已有 Key 或有效的浏览器授权。
 
 没有凭证时，可在浏览器登录账户，核对所选 Asynx 分组和 Key 后确认授权；没有可用 Key 时可在确认时创建。如果你只有 Key、没有网页登录权限，告诉 Agent，它会指导你在自己的终端运行 `configure` 输入 Key，无需网页登录，也不要把 Key 发到对话中。详见[登录与维护](skills/asynx/references/setup.md)。
 
@@ -117,11 +117,15 @@ Asynx 用户报价、任务账单与 Skill 使用积分（`CREDITS`）表示调�
 | macOS / Linux | `~/.config/asynx/config.json` |
 | Windows | `%APPDATA%\Asynx\config.json` |
 
-新确认的连接默认长期有效，访问令牌自动刷新；既有带截止时间的连接保留原期限，重新授权后才获得长期连接。关联 Key 仍须有效。需要换账户时重新登录；要求“退出 Asynx”会清除本机浏览器凭据并尝试撤销连接，保留任务和已生成文件。也可在网站的 “个人资料 → [应用授权](https://llmapi.site/profile#authorizations)” 卡片撤销授权。仅持有 API Key 的用户无需网页登录；本地凭证、环境变量覆盖、自托管地址与远程无浏览器环境见[配置与维护](skills/asynx/references/setup.md)。
+新确认的连接默认长期有效，访问令牌自动刷新；既有带截止时间的连接保留原期限，重新授权后才获得长期连接。关联 Key 仍须有效。需要换账户时重新登录；要求“退出 Asynx”会清除本机浏览器凭据并尝试撤销连接，保留任务和已生成文件。也可在网站的 “个人资料 → [应用授权](https://llmapi.io/profile#authorizations)” 卡片撤销授权。仅持有 API Key 的用户无需网页登录；本地凭证、环境变量覆盖、自托管地址与远程无浏览器环境见[配置与维护](skills/asynx/references/setup.md)。
 
 ## 更新与卸载
 
 更新与卸载通过安装时使用的渠道完成，两者都保留登录凭据、任务记录、图片处理依赖与已生成文件。
+
+从 v0.7.12 起，首次检查配置或连接服务时，会将保存的官方旧地址 `https://asynx.llmapi.site/api` 自动改为 `https://asynx.llmapi.io/api`。API Key 用户可直接继续使用。原来通过旧域名登录的用户，请让 Agent “登录 Asynx”并重新授权一次。若手动设置了 `ASYNX_BASE_URL` 指向旧地址，请移除该变量或改用新地址。自托管地址不变。
+
+之前下载失败的任务可以让 Agent “用原任务 ID 补下载”，无需重新生成。
 
 | 安装方式 | 更新 | 卸载 |
 | --- | --- | --- |
@@ -147,7 +151,7 @@ Asynx 用户报价、任务账单与 Skill 使用积分（`CREDITS`）表示调�
 
 `skills/asynx/runtime/asxlib` 是唯一客户端实现；Skill 脚本仅加载它。复制完整 Skill 即可执行，不依赖尚未发布的包或相邻开发仓库。`python -m pip install ./skills/asynx/runtime` 可在虚拟环境安装 `asynx` 命令；正式发行同时提供 runtime wheel。独立包和 Skill 都沿用原配置、任务记录、Pillow 与缓存目录。
 
-从 `asynx-image` 升级须通过原渠道移除旧安装，再安装 `asynx`，不能只执行旧名称的 update。`skills` 用户运行 `npx skills remove asynx-image -g` 后再运行本页安装命令；Claude 插件更新后入口为 `/asynx:asynx`；手动安装替换 Skill 文件夹即可。**不要删除用户目录中的配置或状态。** 完整步骤与 Windows 命令见[安装与迁移](https://docs.llmapi.site/zh/guide/agent-skill-asynx.md) 和 [独立 runtime](https://docs.llmapi.site/zh/guide/asynx-runtime.md#updates)。从 v0.7.3 起正式发行包含新目录和独立 runtime wheel；既有 v0.7.2 Tag 不包含这些内容。
+从 `asynx-image` 升级须通过原渠道移除旧安装，再安装 `asynx`，不能只执行旧名称的 update。`skills` 用户运行 `npx skills remove asynx-image -g` 后再运行本页安装命令；Claude 插件更新后入口为 `/asynx:asynx`；手动安装替换 Skill 文件夹即可。**不要删除用户目录中的配置或状态。** 完整步骤与 Windows 命令见[安装与迁移](https://docs.llmapi.io/zh/guide/agent-skill-asynx.md) 和 [独立 runtime](https://docs.llmapi.io/zh/guide/asynx-runtime.md#updates)。从 v0.7.3 起正式发行包含新目录和独立 runtime wheel；既有 v0.7.2 Tag 不包含这些内容。
 
 Skill 独立完成浏览器登录、上传、任务与下载。Claude Code 插件包同时附带可选远程 MCP 配置，支持该配置的宿主自动加载服务地址，再由用户授权；单独安装 Skill 无需安装或配置 MCP。连接与凭证边界见 [MCP](skills/asynx/references/mcp.md)。通用 API 参数使用 `asynx task submit --request-file request.json`，保留同样的幂等、恢复与报价路径，见[通用请求](skills/asynx/references/requests.md)。
 
@@ -172,7 +176,7 @@ ASYNX_TEST_WHEEL=/tmp/asynx-wheels/asynx_runtime-0.7.4-py3-none-any.whl python3 
 
 ## 精简 Skill 与命令手册
 
-`SKILL.md` 只保留执行、恢复、交付与按需路由；本地参考保留复杂操作的关键衔接。参数以当前 CLI 的 `--help` 为准，模型能力与价格通过已授权服务查询。在线文档由 [llms.txt](https://docs.llmapi.site/llms.txt) 发现，不是每次生成的前置步骤。
+`SKILL.md` 只保留执行、恢复、交付与按需路由；本地参考保留复杂操作的关键衔接。参数以当前 CLI 的 `--help` 为准，模型能力与价格通过已授权服务查询。在线文档由 [llms.txt](https://docs.llmapi.io/llms.txt) 发现，不是每次生成的前置步骤。
 
 维护者从明确选定的 runtime 导出命令定义，交给文档仓库显式导入：
 

@@ -1,6 +1,6 @@
 # 操作流程
 
-下文省略主文的脚本前缀。具体参数用对应命令的 `--help` 查询；完整手册见 [runtime](https://docs.llmapi.site/zh/guide/asynx-runtime.md)。
+下文省略主文的脚本前缀。具体参数用对应命令的 `--help` 查询；完整手册见 [runtime](https://docs.llmapi.io/zh/guide/asynx-runtime.md)。
 
 ## 批次
 

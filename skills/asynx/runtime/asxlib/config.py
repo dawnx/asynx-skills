@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from .constants import DEFAULT_BASE_URL, VERSION
+from .constants import DEFAULT_BASE_URL, LEGACY_BASE_URL, VERSION
 from .errors import AsxError
 from .output import log
 
@@ -71,6 +71,35 @@ def _read_config_file(path: Path) -> dict[str, Any]:
 def read_config() -> dict[str, Any]:
     path = config_path()
     return _read_config_file(path) if path.exists() else {}
+
+
+def _legacy_service(config: dict[str, Any]) -> bool:
+    value = config.get("base_url")
+    return isinstance(value, str) and value.strip().rstrip("/") == LEGACY_BASE_URL
+
+
+def read_service_config() -> dict[str, Any]:
+    """Move only the saved official endpoint. OAuth grants stay bound to their issuer."""
+    config = read_config()
+    if os.environ.get("ASYNX_BASE_URL") or not _legacy_service(config):
+        return config
+    from .oauth import credential_lock
+
+    with credential_lock():
+        config = read_config()  # A concurrent login or configure may already have won.
+        if _legacy_service(config):
+            config["base_url"] = DEFAULT_BASE_URL
+            _write_config(config, config_path())
+        return config
+
+
+def setup_base_url(config: dict[str, Any], override: str | None) -> str:
+    # Interactive commands persist the change only after a successful login or key entry.
+    saved = config.get("base_url")
+    return validate_base_url(
+        override or os.environ.get("ASYNX_BASE_URL")
+        or (DEFAULT_BASE_URL if _legacy_service(config) else saved) or DEFAULT_BASE_URL
+    )
 
 
 def max_wait_seconds() -> float:
@@ -147,7 +176,7 @@ def create_client():
     from .client import AsynxClient
     from .oauth import OAuthCredential, login_required
 
-    config = read_config()
+    config = read_service_config()
     base = validate_base_url(os.environ.get("ASYNX_BASE_URL") or config.get("base_url") or DEFAULT_BASE_URL)
     key = os.environ.get("ASYNX_API_KEY") or config.get("api_key")
     if key:
@@ -180,7 +209,7 @@ def validate_api_key(value: Any) -> str:
 
 
 def load_credentials() -> tuple[str, str]:
-    config = read_config()
+    config = read_service_config()
     api_key = os.environ.get("ASYNX_API_KEY") or config.get("api_key")
     base_url = os.environ.get("ASYNX_BASE_URL") or config.get("base_url") or DEFAULT_BASE_URL
     if not isinstance(base_url, str):
@@ -242,7 +271,7 @@ def _masked_key(value: Any) -> str | None:
 
 def config_status() -> dict[str, Any]:
     from .oauth import valid_saved
-    config = read_config()
+    config = read_service_config()
     env_key = os.environ.get("ASYNX_API_KEY")
     stored_key = config.get("api_key")
     key = env_key or stored_key
@@ -315,7 +344,7 @@ def doctor(*, verify: bool = False) -> dict[str, Any]:
             "message": {
                 "environment": "正在使用环境变量里的 API Key。",
                 "config_file": "正在使用已保存的 API Key。",
-                "browser_login": "正在使用浏览器登录授权。",
+                "browser_login": "正在使用浏览器登录授权。" if status["configured"] else "请重新登录 Asynx。",
                 "none": "尚未登录 Asynx。",
             }[status["credential_source"]],
         },
@@ -465,10 +494,7 @@ def configure(base_url_override: str | None = None) -> dict[str, Any]:
             code="interactive_terminal_required",
         )
     current = read_config()
-    configured_url = current.get("base_url") if isinstance(current.get("base_url"), str) else None
-    base_url = validate_base_url(
-        base_url_override or os.environ.get("ASYNX_BASE_URL") or configured_url or DEFAULT_BASE_URL
-    )
+    base_url = setup_base_url(current, base_url_override)
     log(f"配置文件：{config_path()}")
     if base_url != DEFAULT_BASE_URL:
         log(f"服务地址：{base_url}")

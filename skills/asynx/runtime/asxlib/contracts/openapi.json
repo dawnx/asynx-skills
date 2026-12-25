@@ -7,7 +7,7 @@
   },
   "servers": [
     {
-      "url": "https://asynx.llmapi.site/api"
+      "url": "https://asynx.llmapi.io/api"
     }
   ],
   "paths": {

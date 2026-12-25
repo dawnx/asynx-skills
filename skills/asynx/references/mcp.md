@@ -2,7 +2,7 @@
 
 安装或升级本 Skill 后沿用已有 Key 或浏览器授权。缺少凭证时默认 `login` 打开浏览器；仅持有 Key 或没有网页登录权限时，由用户在自己的终端 `configure`，无需配置 MCP。runtime 独立处理本地素材上传、HTTP API 任务、恢复和结果下载，具体见[登录与维护](setup.md)。
 
-Claude Code 插件包根目录附带 `.mcp.json`，由支持该插件配置的宿主加载远程服务地址 `https://asynx.llmapi.site/api/mcp`。使用 MCP 时在宿主的连接界面完成浏览器授权；授权记录和令牌由宿主管理。其他宿主的插件和连接机制不同，不保证支持自动安装；单独 Skill 流程不依赖它们。开发者手工集成 MCP 时使用 Streamable HTTP 与 OAuth。不要把 Key 或令牌粘贴进对话。
+Claude Code 插件包根目录附带 `.mcp.json`，由支持该插件配置的宿主加载远程服务地址 `https://asynx.llmapi.io/api/mcp`。使用 MCP 时在宿主的连接界面完成浏览器授权；授权记录和令牌由宿主管理。其他宿主的插件和连接机制不同，不保证支持自动安装；单独 Skill 流程不依赖它们。开发者手工集成 MCP 时使用 Streamable HTTP 与 OAuth。不要把 Key 或令牌粘贴进对话。
 
 MCP 与 runtime 是独立客户端，授权范围与令牌不能互换；混用时须使用同一账户与 Key，才可按原权限读取任务。runtime 独立检查 Key 或浏览器凭据；缺少时按[登录与维护](setup.md)连接，不能从宿主配置中提取 MCP 凭据。无需为了普通创作同时连接两者。
 

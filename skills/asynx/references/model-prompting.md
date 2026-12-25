@@ -8,11 +8,11 @@
 
 ## 选择资料
 
-- CLI 参数：当前 `<命令> --help`；网站的 [命令手册](https://docs.llmapi.site/zh/guide/asynx-cli.md) 由固定 runtime 快照生成。
+- CLI 参数：当前 `<命令> --help`；网站的 [命令手册](https://docs.llmapi.io/zh/guide/asynx-cli.md) 由固定 runtime 快照生成。
 - API 新参数：先核对 `contract status` 的版本，再读对应契约与模型示例，通过 [通用请求](requests.md) 提交。
-- 多步骤操作：[媒体工作流](https://docs.llmapi.site/zh/guide/asynx-workflows.md)。
-- 复杂提示词：[提示词示例](https://docs.llmapi.site/zh/guide/asynx-prompt-examples.md) 按用途选读；模型能力仍在线查询。
-- 不确定页面位置：从 [llms.txt](https://docs.llmapi.site/llms.txt) 发现，不默认加载全部页面。
+- 多步骤操作：[媒体工作流](https://docs.llmapi.io/zh/guide/asynx-workflows.md)。
+- 复杂提示词：[提示词示例](https://docs.llmapi.io/zh/guide/asynx-prompt-examples.md) 按用途选读；模型能力仍在线查询。
+- 不确定页面位置：从 [llms.txt](https://docs.llmapi.io/llms.txt) 发现，不默认加载全部页面。
 
 网站手册可能比已安装 runtime 新，不能照搬不存在的参数；网站不可用时使用本地帮助、随包契约和本地流程。能力未知时说明缺少的信息，不凭模型名推断效果或支持范围。
 

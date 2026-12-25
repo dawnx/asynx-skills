@@ -65,6 +65,7 @@ from .state import (
     cancel_blocked_batch_intent,
     create_task_intent,
     list_assets,
+    submission_base_urls,
     unconfirmed_twin,
     update_task,
     upsert_asset,
@@ -914,7 +915,7 @@ def _not_created_payload(row: dict[str, Any]) -> dict[str, Any]:
 def require_submission_identity(client: AsynxClient, row: dict[str, Any]) -> None:
     """An empty lookup only settles a task under the original service and credential."""
     scope = row.get("credential_scope")
-    if (row.get("base_url") and row["base_url"] != client.base_url) or (
+    if (row.get("base_url") and row["base_url"] not in submission_base_urls(client.base_url)) or (
         scope and scope != client.submission_scope
     ):
         raise AsxError(
